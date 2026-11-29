@@ -247,15 +247,32 @@ public func standingBooks(_ items: [ShelfItem], k: CGFloat, scale: CGFloat, fron
 /// with the rest of the shelf's, and it isn't ready to draw until they're made.
 public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGFloat, sheets: SpineSheets? = nil, copies: GraphicsCard.Copies? = nil) -> StandingBook {
     let b = it.book
-    let d = depthOnShelf(it, k: k)
-    let dress = spineDress(it, front: it.cloth.ground.ui, k: k, scale: scale, sheets: sheets, copies: copies)
-    let box: SCNNode
+    // Face-out, the box is the same box turned a quarter to the left: its cover across the shelf, its spine running
+    // back into it. Spine-out, its spine across, its cover running back.
+    let T = it.spine.width
+    let d = b.faceOut ? it.w : depthOnShelf(it, k: k)
+    var face: UIImage?
+    if b.faceOut {
+        face = picture(d, it.h, scale: scale) { drawFront($0, d, it.h, b, cover: it.cover, cloth: it.cloth) }
+    }
+    let frontArt: Any = face.map { GraphicsCard.colour($0) ?? $0 } ?? it.cloth.ground.ui
+    let dress = spineDress(it, front: frontArt, k: k, scale: scale, sheets: sheets, copies: copies)
+    var box: SCNNode
     if case .tape(let clamshell) = b.form {
-        box = TapeModel.make(T: it.w, H: it.h, D: d, look: dress.look, clamshell: clamshell)
+        box = TapeModel.make(T: T, H: it.h, D: d, look: dress.look, clamshell: clamshell)
     } else {
-        box = BookModel.make(T: it.w, H: it.h, D: d, look: dress.look, paperback: b.paperback)
+        box = BookModel.make(T: T, H: it.h, D: d, look: dress.look, paperback: b.paperback)
         // The spine's crown at the shelf's front line, where the flat spine stood.
-        box.position = SCNVector3(0, 0, Float(-BookModel.roundness(it.w, paperback: b.paperback)))
+        box.position = SCNVector3(0, 0, Float(-BookModel.roundness(T, paperback: b.paperback)))
+    }
+    if b.faceOut {
+        let turned = SCNNode()
+        turned.eulerAngles = SCNVector3(0, -Float.pi / 2, 0)
+        // Turned, it runs from x = 0 to its cover's width, and from its cover at z = T back to its back cover at z = 0;
+        // set back by its thickness, so its cover stands where a spine would.
+        turned.position = SCNVector3(0, 0, Float(-T))
+        turned.addChildNode(box)
+        box = turned
     }
     let pivot = SCNNode()
     pivot.name = b.id
@@ -275,7 +292,7 @@ public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGF
         flat.position = SCNVector3(cx, 0.3, Float(front / 2 - 1))
         node.addChildNode(hang); node.addChildNode(flat)
     }
-    return StandingBook(node: node, pivot: pivot, depth: d, spine: dress.flat)
+    return StandingBook(node: node, pivot: pivot, depth: b.faceOut ? T : d, spine: face ?? dress.flat)
 }
 
 /// How deep a book stands on the shelf, from its spine back: a book two thirds of its height, held to the shelf's

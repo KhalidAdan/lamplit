@@ -18,9 +18,26 @@ public struct ShelfItem: Identifiable {
     public var x: CGFloat = 0
     /// Leaning on the book before it, at the end of a shelf with room to spare.
     public var lean = false
+    /// A face-out book's cover, which the app fetched for it (`layoutCase(covers:)`).
+    public var cover: CGImage?
     public var id: String { book.id }
-    public var w: CGFloat { spine.width }
+    /// How much of the shelf it takes: its spine's width, or face-out, its cover's.
+    public var w: CGFloat { book.faceOut ? coverWidth(book, height: spine.height) : spine.width }
     public var h: CGFloat { spine.height }
+}
+
+/// How wide a cover is, for a height: a tape's box (`TapeModel.depthRatio`), a book's two thirds.
+public func coverWidth(_ b: ShelfBook, height h: CGFloat) -> CGFloat {
+    if case .tape(let clamshell) = b.form { return (h * TapeModel.depthRatio(clamshell: clamshell)).rounded() }
+    return (h * 0.68).rounded()
+}
+
+/// The order books stand in.
+public enum ShelfArrangement: Sendable {
+    /// Newest first, under a label where each month begins: the bookcase's own order.
+    case newestFirst
+    /// The app's order, under its sections' names (`ShelfBook.section`), each section starting a shelf.
+    case asGiven
 }
 
 /// A tape's box as the shops shelved them: every slipcase 188 mm tall and 25 mm thick, a clamshell 205 by 33. Drawn
@@ -73,24 +90,41 @@ private func shelfLabel(_ b: ShelfBook) -> String? {
 
 /// Every book spine-out, in the shelf's order, packed into shelves of a width. Made on any thread; in a task that's been
 /// cancelled, for a size the page has left, it stops early, as what it has will be thrown away.
-public func layoutCase(_ books: [ShelfBook], width caseWidth: CGFloat, k: CGFloat, cloths: [String: Cloth]) -> [[ShelfItem]] {
+public func layoutCase(
+    _ books: [ShelfBook], width caseWidth: CGFloat, k: CGFloat, cloths: [String: Cloth],
+    arrangement: ShelfArrangement = .newestFirst, covers: [String: CGImage] = [:]
+) -> [[ShelfItem]] {
     let gap = max(1, (1.5 * k).rounded()), side = (12 * k).rounded(), room = caseWidth - 2 * side
-    let ordered = shelfOrder(books)
+    // Covers stand a hand's width apart, as they're set out to be seen.
+    let faceGap = (14 * k).rounded()
+    let ordered = arrangement == .newestFirst ? shelfOrder(books) : books
+    let labelOf = { (b: ShelfBook) in arrangement == .newestFirst ? shelfLabel(b) : b.section }
     var shelves: [[ShelfItem]] = [[]]
     var x: CGFloat = 0
-    for (i, b) in ordered.enumerated() {
+    // A section's covers are set out on its first shelf only; those that don't fit there stand spine-out after them.
+    var sectionShelf = 0
+    for (i, given) in ordered.enumerated() {
         if Task.isCancelled { break }
-        let label = shelfLabel(b)
-        var item = ShelfItem(book: b, spine: SpineLayout(b, k: k), label: i == 0 || label != shelfLabel(ordered[i - 1]) ? label : nil,
+        let label = labelOf(given)
+        let begins = i == 0 || label != labelOf(ordered[i - 1])
+        if begins { sectionShelf = shelves[shelves.count - 1].isEmpty ? shelves.count - 1 : shelves.count }
+        let b = given.faceOut && shelves.count - 1 > sectionShelf ? given.spineOut : given
+        var item = ShelfItem(book: b, spine: SpineLayout(b, k: k), label: begins ? label : nil,
                              cloth: (b.coverHash.flatMap { cloths[$0] }) ?? Cloth.forBook(b.id))
-        if x + item.w > room, !shelves[shelves.count - 1].isEmpty { shelves.append([]); x = 0 }
-        item.x = side + x
+        if b.faceOut { item.cover = b.coverHash.flatMap { covers[$0] } }
+        let newSection = arrangement == .asGiven && begins && i > 0
+        if (x + item.w > room || newSection), !shelves[shelves.count - 1].isEmpty { shelves.append([]); x = 0 }
+        if b.faceOut, shelves.count - 1 > sectionShelf {
+            // The first shelf is full of covers: this one stands spine-out, at the start of the next.
+            item = ShelfItem(book: b.spineOut, spine: SpineLayout(b.spineOut, k: k), label: item.label, cloth: item.cloth)
+        }
+        item.x = side + x + (item.book.faceOut && x == 0 ? faceGap : 0)
         shelves[shelves.count - 1].append(item)
-        x += item.w + gap
+        x = item.x - side + item.w + (item.book.faceOut ? faceGap : gap)
     }
-    // A shelf with room at its end lets its last book lean on the one before.
+    // A shelf with room at its end lets its last book lean on the one before. A cover set out face-out stands up.
     for i in shelves.indices {
-        guard var last = shelves[i].last, shelves[i].count > 1 else { continue }
+        guard var last = shelves[i].last, shelves[i].count > 1, !last.book.faceOut else { continue }
         if side + room - (last.x + last.w) > last.h * 0.16 + 4 {
             last.lean = true
             last.x += (last.h * 0.139).rounded()

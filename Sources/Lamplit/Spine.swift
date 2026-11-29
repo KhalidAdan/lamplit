@@ -160,6 +160,10 @@ public struct SpineLayout {
     public let edge: CGFloat
     /// A tape's spine, printed rather than stamped (`init(tape:k:)`).
     public let tape: Bool
+    /// A tape's sticker, and the room left for it on the spine, from the top.
+    public let sticker: TapeSticker?
+    public let stickerTop: CGFloat
+    public let stickerHeight: CGFloat
 
     /// Fit a spine: the title at the shelf's one size if it fits on one line, then two, then three; smaller only when it
     /// must, and wider before it gets too small. Never cut.
@@ -204,6 +208,7 @@ public struct SpineLayout {
                 self.tick = tick; self.tickMid = tickMid; self.lines = pick.0; self.size = max(pick.1, smallestTitle * k * 0.9)
                 self.titleTop = titleTop; self.titleBottom = titleBottom; self.author = withAuthor ? surname : nil
                 self.authorSize = authorSize; self.authorMid = authorMid; self.edge = edge; self.tape = false
+                self.sticker = nil; self.stickerTop = 0; self.stickerHeight = 0
                 return
             }
             if W < 64 * k { W += step } else { withAuthor = false }
@@ -221,10 +226,25 @@ public struct SpineLayout {
         let footSize = min(6.5 * k, across * 0.55)
         let footLength = foot.isEmpty ? 0 : measure(foot, SpineFace.tapeFoot) * footSize
         let footMid = H - 7 * k - footLength / 2
+        // An ex-rental's store label sits across the spine under the band; a new release's sticker low, above the foot.
+        var stickerTop: CGFloat = 0, stickerHeight: CGFloat = 0
+        let labelRoom: CGFloat
+        switch b.sticker {
+        case .exRental:
+            stickerHeight = (W * 1.5).rounded(); stickerTop = band + 3 * k; labelRoom = stickerHeight + 6 * k
+        case .newRelease:
+            stickerHeight = (W * 1.1).rounded(); labelRoom = 0
+        case nil:
+            labelRoom = 0
+        }
         let tick = b.finished ? min(across, 9 * k) : 0
-        let tickMid = band + 4 * k + tick / 2
-        let titleTop = band + 6 * k + (tick > 0 ? tick + 4 * k : 0)
-        let titleBottom = foot.isEmpty ? H - 8 * k : footMid - footLength / 2 - 14 * k
+        let tickMid = band + labelRoom + 4 * k + tick / 2
+        let titleTop = band + labelRoom + 6 * k + (tick > 0 ? tick + 4 * k : 0)
+        var titleBottom = foot.isEmpty ? H - 8 * k : footMid - footLength / 2 - 14 * k
+        if case .newRelease = b.sticker {
+            stickerTop = titleBottom - stickerHeight + 4 * k
+            titleBottom = stickerTop - 8 * k
+        }
         // A little short of the room, as a printer leaves it: type set to the very edge reads as touching what follows.
         let along = (titleBottom - titleTop) * 0.94
         var best: ([String], CGFloat) = ([b.title.uppercased()], 0)
@@ -239,6 +259,7 @@ public struct SpineLayout {
         self.titleTop = titleTop; self.titleBottom = titleBottom
         author = foot.isEmpty ? nil : foot; authorSize = footSize; authorMid = footMid
         self.edge = edge; tape = true
+        sticker = b.sticker; self.stickerTop = stickerTop; self.stickerHeight = stickerHeight
     }
 
     /// A tape's spine, printed in its colour: a darker band at the head with a thin light rule under it, the title, and
@@ -253,6 +274,49 @@ public struct SpineLayout {
         if let author {
             drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: p.ink.ui.withAlphaComponent(0.8))
         }
+        switch sticker {
+        case .exRental(let number): drawStoreLabel(ctx, number: number, W: W, top: stickerTop, height: stickerHeight, k: k)
+        case .newRelease: drawNewRelease(ctx, W: W, top: stickerTop, height: stickerHeight, k: k)
+        case nil: break
+        }
+    }
+
+    /// The rental store's label, as it was stuck across the spine: white paper, a barcode, the stock number under it.
+    private func drawStoreLabel(_ ctx: CGContext, number: String, W: CGFloat, top: CGFloat, height: CGFloat, k: CGFloat) {
+        let inset = max(1.5, W * 0.08)
+        let rect = CGRect(x: inset, y: top, width: W - 2 * inset, height: height)
+        ctx.setShadow(offset: CGSize(width: 0, height: 0.5), blur: 1, color: UIColor(white: 0, alpha: 0.35).cgColor)
+        ctx.setFillColor(RGB(0xf6f3ea).cg)
+        ctx.fill(rect)
+        ctx.setShadow(offset: .zero, blur: 0, color: nil)
+        // Bars across the spine, of a width the number decides, so each tape's barcode is its own.
+        let bars = CGRect(x: rect.minX + rect.width * 0.14, y: rect.minY + rect.height * 0.08, width: rect.width * 0.72, height: rect.height * 0.58)
+        var y = bars.minY, seed = stableHash(number)
+        ctx.setFillColor(RGB(0x1a1a1a).cg)
+        while y < bars.maxY {
+            seed = seed &* 1_103_515_245 &+ 12345
+            let thick = CGFloat(1 + seed % 3) * max(0.5, 0.45 * k)
+            ctx.fill(CGRect(x: bars.minX, y: y, width: bars.width, height: min(thick, bars.maxY - y)))
+            y += thick + CGFloat(1 + (seed >> 8) % 2) * max(0.5, 0.45 * k)
+        }
+        drawSideways(ctx, [number], SpineFace.tapeFoot, min(rect.width * 0.55, 6 * k), cx: rect.midX,
+                     cy: rect.minY + rect.height * 0.82, colour: RGB(0x1a1a1a).ui)
+    }
+
+    /// The video store's fluorescent sticker, slapped on a little crooked.
+    private func drawNewRelease(_ ctx: CGContext, W: CGFloat, top: CGFloat, height: CGFloat, k: CGFloat) {
+        ctx.saveGState()
+        ctx.translateBy(x: W / 2, y: top + height / 2)
+        ctx.rotate(by: -0.06)
+        let rect = CGRect(x: -W * 0.46, y: -height / 2, width: W * 0.92, height: height)
+        ctx.setShadow(offset: CGSize(width: 0, height: 0.5), blur: 1, color: UIColor(white: 0, alpha: 0.35).cgColor)
+        ctx.setFillColor(RGB(0xff6a13).cg)
+        ctx.addPath(UIBezierPath(roundedRect: rect, cornerRadius: W * 0.12).cgPath)
+        ctx.fillPath()
+        ctx.setShadow(offset: .zero, blur: 0, color: nil)
+        drawSideways(ctx, ["NEW"], SpineFace.tapeTitle, min(W * 0.5, height / max(1, measure("NEW", SpineFace.tapeTitle)) * 0.8),
+                     cx: 0, cy: 0, colour: RGB(0x1d1206).ui)
+        ctx.restoreGState()
     }
 
     /// Draw the spine in its cloth. `mask` draws the same spine as a map for the 3D book's foil, in the cloth given
@@ -302,7 +366,11 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     ctx.setFillColor(p.ground.cg); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
     let art = cover.map { (image: $0, w: CGFloat($0.width), h: CGFloat($0.height)) }
     let square = art.map { abs($0.w / $0.h - 1) < 0.15 } ?? false
-    if let art, !square || h <= w * 1.1 { fill(art.image, CGRect(x: 0, y: 0, width: w, height: h)); return }
+    if let art, !square || h <= w * 1.1 {
+        fill(art.image, CGRect(x: 0, y: 0, width: w, height: h))
+        if b.isTape, case .exRental = b.sticker { drawRewindSticker(ctx, w, h) }
+        return
+    }
     if let art { fill(art.image, CGRect(x: 0, y: 0, width: w, height: w)) }
     let band = art == nil ? h : h - w, top = art == nil ? 0 : w
     let face = SpineFace(serif: true, weight: 500, upper: false, tracking: 0, lineHeight: 1.1)
@@ -320,6 +388,24 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     let author = b.author.uppercased()
     let authorSize = min(band * (art == nil ? 0.035 : 0.11), w * 0.8 / max(1, measure(author, SpineFace.label)))
     drawRun(author, SpineFace.label, authorSize, x: w / 2, baseline: h - band * 0.14, colour: p.ink.ui.withAlphaComponent(0.8))
+}
+
+/// The rental store's round sticker, on the cover's lower corner: yellow, ringed in red, asking you to be kind.
+private func drawRewindSticker(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat) {
+    let d = w * 0.3, cx = w * 0.78, cy = h * 0.86
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: d * 0.02), blur: d * 0.05, color: UIColor(white: 0, alpha: 0.4).cgColor)
+    ctx.setFillColor(RGB(0xffd23f).cg)
+    ctx.fillEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
+    ctx.restoreGState()
+    ctx.setStrokeColor(RGB(0xd7261e).cg)
+    ctx.setLineWidth(d * 0.06)
+    ctx.strokeEllipse(in: CGRect(x: cx - d * 0.42, y: cy - d * 0.42, width: d * 0.84, height: d * 0.84))
+    let face = SpineFace.tapeTitle, ink = RGB(0xb3171a).ui
+    for (i, line) in ["BE KIND", "REWIND"].enumerated() {
+        let size = min(d * 0.2, d * 0.62 / max(1, measure(line, face)))
+        drawRun(line, face, size, x: cx, baseline: cy + (i == 0 ? -d * 0.04 : d * 0.2), colour: ink)
+    }
 }
 
 /// A picture filling a rectangle, cropped to its shape.

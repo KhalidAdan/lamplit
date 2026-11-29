@@ -64,6 +64,17 @@ LamplitStyle(canvas: .black, place: .orange, text: serif, ui: sans,
              caseBack: RGB(0xe2d9c9), caseBoard: RGB(0xeee7da), grain: false, labelInk: UIColor(white: 0.12, alpha: 0.6))
 ```
 
+A shelf of your own order and sections, covers set out face-out on the top shelf, and the stickers of a second-hand
+collection:
+
+```swift
+ShelfBook(..., form: .tape(clamshell: false), faceOut: true, section: "Keep watching", sticker: .exRental(number: "0427"))
+let shelves = layoutCase(books, width: 1180, k: 1, cloths: cloths, arrangement: .asGiven, covers: fetchedCovers)
+```
+
+Each section starts a shelf under its name. Its face-out covers fill its first shelf; any that don't fit stand
+spine-out after them. `.newRelease` puts the shop's fluorescent sticker across a spine.
+
 The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written
 inside a main-actor method.
 

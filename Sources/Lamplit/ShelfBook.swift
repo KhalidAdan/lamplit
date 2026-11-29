@@ -8,6 +8,15 @@ public enum ShelfForm: Hashable, Sendable {
     case tape(clamshell: Bool)
 }
 
+/// What a second-hand tape still carries from the shop it came from: the collections in every basement were half
+/// ex-rental, bought out of the bin when the store cleared its shelves.
+public enum TapeSticker: Hashable, Sendable {
+    /// The store's white label on the spine, its barcode and stock number; face-out, a round "Be kind, rewind" sticker.
+    case exRental(number: String)
+    /// Fluorescent, across the spine: it came in the last few weeks.
+    case newRelease
+}
+
 /// A book as the bookcase knows it: what its spine says, how thick it is, when it came, and how far you are in it.
 /// The app makes one from its own record of the book and carries that record along as `source`, for its own pages;
 /// the shelves never look inside it.
@@ -27,16 +36,31 @@ public struct ShelfBook: Hashable {
     public let source: AnyHashable
     /// A book or a tape. For a tape, `author` is what its spine's foot says (a year, a rating) and is printed as given.
     public let form: ShelfForm
+    /// Standing cover-forward, as the ones in rotation stand on top of the TV, rather than spine-out.
+    public let faceOut: Bool
+    /// The section it's shelved under, when the app keeps its own order (`ShelfArrangement.asGiven`): its name goes on the
+    /// shelf's edge, and each section starts a shelf of its own.
+    public let section: String?
+    /// A tape's sticker, if it has one.
+    public let sticker: TapeSticker?
 
     public init(
         id: String, title: String, author: String, words: Double, coverHash: String?, added: Date?,
-        fraction: Double, finished: Bool, source: AnyHashable, form: ShelfForm = .book
+        fraction: Double, finished: Bool, source: AnyHashable, form: ShelfForm = .book,
+        faceOut: Bool = false, section: String? = nil, sticker: TapeSticker? = nil
     ) {
         self.id = id; self.title = title; self.author = author; self.words = words; self.coverHash = coverHash
         self.added = added; self.fraction = fraction; self.finished = finished; self.source = source; self.form = form
+        self.faceOut = faceOut; self.section = section; self.sticker = sticker
     }
 
     public var isTape: Bool { if case .tape = form { return true } else { return false } }
+
+    /// The same book, spine-out.
+    var spineOut: ShelfBook {
+        ShelfBook(id: id, title: title, author: author, words: words, coverHash: coverHash, added: added, fraction: fraction,
+                  finished: finished, source: source, form: form, faceOut: false, section: section, sticker: sticker)
+    }
 
     /// Whole days since it came, counted from now.
     public var days: Int { added.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) } ?? .max }
