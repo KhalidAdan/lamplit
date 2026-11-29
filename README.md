@@ -59,4 +59,5 @@ xcodebuild test -scheme Lamplit -destination 'platform=tvOS Simulator,name=Apple
 
 ## Licence
 
-MIT. The scanned cloth and the studio's light in `Sources/Lamplit/Textures` are Ribbon's, under the same licence.
+MIT. The textures in `Sources/Lamplit/Textures` are not ours and are CC0: the cloth is ambientCG's Fabric082A and the
+light Poly Haven's Studio Small 09.
