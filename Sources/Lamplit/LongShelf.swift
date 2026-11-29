@@ -63,8 +63,7 @@ public final class LongShelf {
         let distance = (height / 2) / tan(7 * .pi / 180)
         cam.zNear = Double(distance * 0.5); cam.zFar = Double(distance * 2)
         grade(cam)
-        cam.screenSpaceAmbientOcclusionIntensity = 0.9
-        cam.screenSpaceAmbientOcclusionRadius = 5 * k
+        occlude(cam, k: k)
         camera.camera = cam
         camera.eulerAngles = SCNVector3(Float(-a), 0, 0)
         let c = (top + bottom) / 2

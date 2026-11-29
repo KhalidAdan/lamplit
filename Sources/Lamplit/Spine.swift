@@ -296,6 +296,7 @@ public struct SpineLayout {
         if let author {
             drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: ink.foot.ui.withAlphaComponent(0.85))
         }
+        wearEdges(ctx, CGRect(x: 0, y: 0, width: W, height: H), seed: stableHash(lines.joined()), k: k)
         switch sticker {
         case .exRental(let number): drawStoreLabel(ctx, number: number, W: W, top: stickerTop, height: stickerHeight, k: k)
         case .newRelease: drawNewRelease(ctx, W: W, top: stickerTop, height: stickerHeight, k: k)
@@ -421,6 +422,7 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     let square = art.map { abs($0.w / $0.h - 1) < 0.15 } ?? false
     if let art, !square || h <= w * 1.1 {
         fill(art.image, CGRect(x: 0, y: 0, width: w, height: h))
+        if b.isTape { wearEdges(ctx, CGRect(x: 0, y: 0, width: w, height: h), seed: stableHash(b.id), k: max(1, w / 110)) }
         if b.isTape, case .exRental = b.sticker { drawRewindSticker(ctx, w, h) }
         return
     }
@@ -441,6 +443,34 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     let author = b.author.uppercased()
     let authorSize = min(band * (art == nil ? 0.035 : 0.11), w * 0.8 / max(1, measure(author, SpineFace.label)))
     drawRun(author, SpineFace.label, authorSize, x: w / 2, baseline: h - band * 0.14, colour: p.ink.ui.withAlphaComponent(0.8))
+}
+
+/// A sleeve handled for thirty years: the ink rubbed off along its edges to the card's white beneath, in short broken
+/// runs, heaviest at the corners, and the very edge a shade darker where it's turned.
+func wearEdges(_ ctx: CGContext, _ r: CGRect, seed: UInt32, k: CGFloat) {
+    var s = seed | 1
+    func next() -> CGFloat { s = s &* 1_664_525 &+ 1_013_904_223; return CGFloat(s >> 8 & 0xffff) / 65535 }
+    ctx.saveGState()
+    ctx.setFillColor(UIColor(white: 0, alpha: 0.22).cgColor)
+    let line = max(0.6, 0.5 * k)
+    ctx.fill([CGRect(x: r.minX, y: r.minY, width: line, height: r.height), CGRect(x: r.maxX - line, y: r.minY, width: line, height: r.height),
+              CGRect(x: r.minX, y: r.minY, width: r.width, height: line), CGRect(x: r.minX, y: r.maxY - line, width: r.width, height: line)])
+    let edges: [(CGPoint, CGPoint)] = [(CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX, y: r.maxY)),
+                                       (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY))]
+    for (a, b) in edges {
+        var t: CGFloat = 0
+        while t < 1 {
+            let run = 0.01 + next() * 0.05, gap = 0.02 + next() * 0.09
+            // Corners wear most.
+            let corner = 1 - min(t, 1 - t) * 2
+            ctx.setFillColor(UIColor(white: 1, alpha: 0.10 + 0.32 * next() * (0.4 + corner)).cgColor)
+            let y0 = a.y + (b.y - a.y) * t, y1 = a.y + (b.y - a.y) * min(1, t + run)
+            let w = max(0.6, (0.5 + next() * 0.9) * k)
+            ctx.fill(CGRect(x: a.x == r.minX ? a.x : a.x - w, y: y0, width: w, height: y1 - y0))
+            t += run + gap
+        }
+    }
+    ctx.restoreGState()
 }
 
 /// The rental store's round sticker, on the cover's lower corner: yellow, ringed in red, asking you to be kind.

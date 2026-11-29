@@ -79,6 +79,11 @@ Spines vary as a real shelf's do. Give `tapeFaces` the typefaces the studios use
 every device; about half are printed black with the title in the film's colour, most of the rest in it, and the
 family films' clamshells white (`TapeScheme`).
 
+`LamplitStyle.mood` chooses how the shelves are lit and the picture developed. `.study` is Ribbon's. `.archive` is a
+collection at night shot like a film: soft lamps aimed at the spines with the case's back left in shadow, a warm fill,
+deep contact shadows, satin wood, and a picture with a glow on its highlights, fine grain and a vignette. Tapes are
+semi-gloss card or glossy clamshells, their edges worn to the card.
+
 The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written
 inside a main-actor method.
 

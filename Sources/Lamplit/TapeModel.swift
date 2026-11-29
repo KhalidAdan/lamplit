@@ -10,9 +10,16 @@ public enum TapeModel {
     public static func depthRatio(clamshell: Bool) -> CGFloat { clamshell ? 128.0 / 205 : 104.0 / 188 }
 
     public static func make(T: CGFloat, H: CGFloat, D: CGFloat, look: BookLook, clamshell: Bool) -> SCNNode {
-        let box = SCNBox(width: T, height: H, length: D, chamferRadius: clamshell ? min(2.5, T * 0.08) : min(0.6, T * 0.03))
-        let rough: CGFloat = clamshell ? 0.2 : 0.42
-        let print = { (contents: Any) in BookModel.material(contents, rough: rough as NSNumber) }
+        // Edges rounded just enough to catch a line of the lamp: a card sleeve's softened by handling, a clamshell's moulded.
+        let box = SCNBox(width: T, height: H, length: D, chamferRadius: clamshell ? min(3, T * 0.09) : min(1.2, T * 0.04))
+        let rough: CGFloat = clamshell ? 0.14 : 0.4
+        // Printed card is semi-gloss, a thin sheen over the ink; a clamshell is clear plastic over its paper, glossy all over.
+        let print = { (contents: Any) -> SCNMaterial in
+            let m = BookModel.material(contents, rough: rough as NSNumber)
+            m.clearCoat.contents = clamshell ? 1.0 : 0.35
+            m.clearCoatRoughness.contents = clamshell ? 0.04 : 0.28
+            return m
+        }
 
         let spine = print(look.spine)
         if let place = look.spinePlace { spine.diffuse.contentsTransform = place }

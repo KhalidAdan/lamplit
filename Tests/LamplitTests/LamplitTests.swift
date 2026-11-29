@@ -112,10 +112,11 @@ final class TapeTests: XCTestCase {
         for (i, b) in books.enumerated() { cloths[b.coverHash!] = .printed(RGB(colours[i])) }
         let saved = LamplitStyle.current
         defer { LamplitStyle.current = saved }
-        LamplitStyle.current.caseBack = RGB(0xe9e4da)
-        LamplitStyle.current.caseBoard = RGB(0xf1ede5)
-        LamplitStyle.current.grain = false
-        LamplitStyle.current.labelInk = UIColor(white: 0.1, alpha: 0.55)
+        LamplitStyle.current.caseBack = RGB(0x3a2414)
+        LamplitStyle.current.caseBoard = RGB(0xa8733f)
+        LamplitStyle.current.grain = true
+        LamplitStyle.current.mood = .archive
+        LamplitStyle.current.labelInk = UIColor(red: 1, green: 0.93, blue: 0.8, alpha: 0.6)
         LamplitStyle.current.tapeFaces = studioFaces
         let width: CGFloat = 1100
         let shelves = layoutCase(books, width: width, k: 1, cloths: cloths)
@@ -208,10 +209,11 @@ final class HomeCaseTests: XCTestCase {
         }
         let saved = LamplitStyle.current
         defer { LamplitStyle.current = saved }
-        LamplitStyle.current.caseBack = RGB(0xe2d9c9)
-        LamplitStyle.current.caseBoard = RGB(0xeee7da)
-        LamplitStyle.current.grain = false
-        LamplitStyle.current.labelInk = UIColor(white: 0.12, alpha: 0.6)
+        LamplitStyle.current.caseBack = RGB(0x3a2414)
+        LamplitStyle.current.caseBoard = RGB(0xa8733f)
+        LamplitStyle.current.grain = true
+        LamplitStyle.current.mood = .archive
+        LamplitStyle.current.labelInk = UIColor(red: 1, green: 0.93, blue: 0.8, alpha: 0.6)
         LamplitStyle.current.tapeFaces = studioFaces
         let width: CGFloat = 1100
         let shelves = layoutCase(books, width: width, k: 1, cloths: cloths, arrangement: .asGiven, covers: covers)

@@ -51,8 +51,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
         let distance = (height / 2) / tan(7 * .pi / 180)
         cam.zNear = Double(distance * 0.5); cam.zFar = Double(distance * 2)
         grade(cam)
-        cam.screenSpaceAmbientOcclusionIntensity = 0.9
-        cam.screenSpaceAmbientOcclusionRadius = 5 * k
+        occlude(cam, k: k)
         camera.camera = cam
         camera.eulerAngles = SCNVector3(Float(-a), 0, 0)
         let c = (top + bottom) / 2
@@ -106,7 +105,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
     /// (`LamplitStyle.grain` off) is the colour alone, and a little smoother.
     public static func wood(_ colour: RGB, rough: CGFloat, along W: CGFloat) -> SCNMaterial {
         guard LamplitStyle.current.grain else { return BookModel.material(colour.ui, rough: rough * 0.8 as NSNumber) }
-        let m = BookModel.material(colour.ui, rough: rough as NSNumber)
+        // The archive's oak is finished satin, so its edges take a soft line of the lamps.
+        let m = BookModel.material(colour.ui, rough: (LamplitStyle.current.mood == .archive ? rough * 0.7 : rough) as NSNumber)
         m.multiply.contents = BookTextures.woodGrain
         m.multiply.intensity = 0.5
         m.multiply.wrapS = .repeat

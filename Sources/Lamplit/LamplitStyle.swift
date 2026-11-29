@@ -1,5 +1,15 @@
 import UIKit
 
+/// How the shelves are lit and how the picture is developed, as a cinematographer would choose.
+public enum LightingMood: Sendable {
+    /// Ribbon's: a lamp-lit study after Néstor Almendros, a little under-exposed, colour kept muted, dark walnut.
+    case study
+    /// A collection at night under warm lamps, shot like a film: soft lamps aimed down the spines with the case's back left
+    /// to fall into shadow, a faint warm fill from the room, deep contact shadows, satin oak, and a picture developed with
+    /// a glow on its highlights, a little grain, and a vignette.
+    case archive
+}
+
 /// A typeface a tape's spine may be printed in.
 public struct TapeFace: Sendable {
     /// The font at a size. Called from the threads that make shelves.
@@ -37,6 +47,8 @@ public struct LamplitStyle {
     /// The faces tapes' titles are printed in, as each studio set its own: every tape takes one of them, the same one
     /// on every device. None, and every tape is set in the `ui` face, heavy.
     public var tapeFaces: [TapeFace] = []
+    /// How the shelves are lit and the picture developed.
+    public var mood: LightingMood = .study
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))
