@@ -1,0 +1,62 @@
+# Lamplit
+
+A collection standing spine-out on shelves, in 3D, under lamplight: for apps on the Apple TV, the iPad, the iPhone and
+the Mac (through Mac Catalyst). Made for [Ribbon](https://github.com/KhalidAdan/ribbon)'s bookcase, and shared with
+the apps that want the same room.
+
+It draws, and nothing else: an app hands it books, and keeps for itself where they came from and what choosing one
+does.
+
+## What's in it
+
+| | |
+| --- | --- |
+| `ShelfBook` | A book as the shelves know it: title, author, length, cover hash, when it came, how far you are. The app's own record rides along as `source`. |
+| `ShelfLayout.swift` | The rules: every book spine-out, newest first, a label on the shelf's edge where each month begins, spines as thick as the books are long. `layoutCase` fills a case; `layoutLine` makes one long shelf. |
+| `ShelfRow` | One shelf as its own SceneKit scene, for the TV and the iPad. It draws only when something on it moves; a shelf not in use shows a still picture of itself. |
+| `LongShelf` | The phone's: every book on one long shelf, seen by one camera that walks along it. |
+| `BookInHand` | The book you're on, off the shelf: it turns from its spine to its front, and its cover is the one picture the shelves ever fetch. |
+| `BookModel`, `Spine.swift`, `Cloth` | A hardback as a binder makes one, its spine's lettering, and a cloth matched to its cover. |
+| `Lamplight` | The light: overhead lamps at 3000 K, little fill, after Néstor Almendros. |
+| `SpineSheets`, `GraphicsCard` | Where the memory goes: spines packed onto shared textures, pictures kept on the graphics card alone. |
+| `LamplitStyle` | What the shelves borrow from the app: the colour behind the scene, the colour of your place, and the two typefaces. |
+| `Measuring` | Where the shelves report their speed, for an app that measures it. |
+
+## Using it
+
+```swift
+// Package.swift
+.package(url: "https://github.com/KhalidAdan/lamplit", from: "0.1.0")
+```
+
+Set the style once, at launch, before any shelf is drawn:
+
+```swift
+LamplitStyle.current = LamplitStyle(
+    canvas: .black,
+    place: .systemOrange,
+    text: { size, weight in myTitleFont(size, weight) },
+    ui: { size, weight in myLabelFont(size, weight) }
+)
+```
+
+Then lay books out and put a shelf on screen:
+
+```swift
+let books = myBooks.map { ShelfBook(id: $0.id, title: $0.title, author: $0.author, words: $0.words,
+                                   coverHash: $0.coverHash, added: $0.added, fraction: 0, finished: false, source: $0) }
+let shelves = layoutCase(books, width: 1180, k: 1, cloths: [:])
+let row = ShelfRow(id: 0, items: shelves[0], width: 1180, k: 1, scale: 2)
+```
+
+Ribbon's `packages/apple/Ribbon/Bookcase/` is the whole of an app built on it.
+
+## Checks
+
+```bash
+xcodebuild test -scheme Lamplit -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation) (at 1080p)'
+```
+
+## Licence
+
+MIT. The scanned cloth and the studio's light in `Sources/Lamplit/Textures` are Ribbon's, under the same licence.
