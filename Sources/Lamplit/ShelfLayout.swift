@@ -45,7 +45,7 @@ public enum ShelfArrangement: Sendable {
 /// read from across a room.
 func tapeSize(clamshell: Bool, _ k: CGFloat) -> (CGFloat, CGFloat) {
     let h = shelfHeight * k * (clamshell ? 0.9 : 0.84)
-    let t = h * (clamshell ? 33.0 / 205 : 25.0 / 188) * 1.35
+    let t = h * (clamshell ? 33.0 / 205 : 25.0 / 188) * LamplitStyle.current.tapeThickness
     return (t.rounded(), h.rounded())
 }
 

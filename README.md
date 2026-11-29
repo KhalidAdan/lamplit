@@ -84,6 +84,11 @@ collection at night shot like a film: soft lamps aimed at the spines with the ca
 deep contact shadows, satin wood, and a picture with a glow on its highlights, fine grain and a vignette. Tapes are
 semi-gloss card or glossy clamshells, their edges worn to the card.
 
+In `.archive` the tape in hand glows amber at its edges. `ShelfRow.present(id, cover:)` takes it off the shelf where it
+stands, turned to show its front (the cover you pass), a little larger and over its neighbours; `present(nil, cover: nil)`
+puts it back. `tapeThickness` draws spines a third again thicker than life by default, to read across a room; 1 stands
+them as they really are.
+
 The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written
 inside a main-actor method.
 

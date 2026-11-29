@@ -49,6 +49,9 @@ public struct LamplitStyle {
     public var tapeFaces: [TapeFace] = []
     /// How the shelves are lit and the picture developed.
     public var mood: LightingMood = .study
+    /// How much thicker than life a tape's spine is drawn: a third again by default, to read across a room; 1 for a
+    /// shelf as it really stands.
+    public var tapeThickness: CGFloat = 1.35
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))

@@ -21,6 +21,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
     private var pivots: [String: (node: SCNNode, base: SCNVector3, depth: CGFloat)] = [:]
     /// The book drawn out of this shelf, if any.
     private var lifted: String?
+    /// The tape taken down and turned to face you (`present`).
+    private var presented: String?
     public weak var view: SCNView?
     /// Each book's spine drawn flat, for the shelf before its 3D picture is ready, and let go once it is.
     public private(set) var flat: [String: UIImage] = [:]
@@ -120,13 +122,34 @@ public final class ShelfRow: ObservableObject, Identifiable {
     public func drawn(_ v: SCNView) {
         measured("first shelf in 3D")
         #if os(tvOS)
-        if still == nil { still = v.snapshot() }
+        if still == nil {
+            // A book taken down before the shelf first drew would stay off it, and glowing, in the picture for good:
+            // put it back for the moment the picture's taken, then take it down again.
+            let held = lifted
+            setDown()
+            still = v.snapshot()
+            if let held { lift(held) }
+        }
         if !active { live = false }
         #else
         if !active { pictureAtRest(from: v) }
         #endif
         // Once the flat shelf has faded out under the 3D one.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.flat = [:] }
+    }
+
+    /// The book in hand back in its place at once, without a movement, and its glow out.
+    private func setDown() {
+        guard let id = lifted, let p = pivots[id] else { return }
+        lifted = nil
+        p.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode()
+        p.node.removeAllAnimations()
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        p.node.position = p.base
+        p.node.eulerAngles = SCNVector3(0, p.node.eulerAngles.y, p.node.eulerAngles.z)
+        SCNTransaction.commit()
+        SCNTransaction.flush()
     }
 
     /// The selected book has come to this shelf, or left it.
@@ -165,6 +188,97 @@ public final class ShelfRow: ObservableObject, Identifiable {
     }
 
     /// A row's height at a size: from the front edge of the shelf above to the front edge of its own board.
+    /// In the archive, the tape you're on glows: a warm light just behind it, feathered at its edge, so a rim of amber
+    /// shows round the box and the camera's bloom spreads it, as if the lamp had found it.
+    static func glow(width w: CGFloat, height h: CGFloat, k: CGFloat) -> SCNNode {
+        let margin = 9 * k
+        let plane = SCNPlane(width: w + 2 * margin, height: h + 2 * margin)
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = UIColor.black
+        m.emission.contents = glowRim
+        m.emission.intensity = 2.8
+        m.transparent.contents = glowRim
+        m.transparencyMode = .aOne
+        m.writesToDepthBuffer = false
+        m.isDoubleSided = true
+        plane.materials = [m]
+        let node = SCNNode(geometry: plane)
+        node.name = "glow"
+        node.position = SCNVector3(Float(w / 2), Float(h / 2), Float(-1.5 * k))
+        // Drawn after everything solid, so the case's back can't paint over it; the tape before it still hides its middle.
+        node.renderingOrder = 10
+        return node
+    }
+
+    /// Take a tape down where it stands and turn it to face you: it slides forward off the shelf and turns a quarter,
+    /// its cover (the app's picture, `cover`) on its front, centred on its place and standing before its neighbours,
+    /// glowing in the archive. Nil puts it back, tipped out again if it's still the one you're on.
+    public func present(_ id: String?, cover: CGImage?) {
+        guard id != presented else { return }
+        if let was = presented, let p = pivots[was] {
+            scene.rootNode.childNode(withName: "presented glow", recursively: false)?.removeFromParentNode()
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.28
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            p.node.position = p.base
+            p.node.eulerAngles = SCNVector3Zero
+            p.node.scale = SCNVector3(1, 1, 1)
+            SCNTransaction.commit()
+            if lifted == was { lifted = nil; lift(was) }
+        }
+        presented = id
+        guard let id, let p = pivots[id], let it = items.first(where: { $0.id == id }), !it.book.faceOut else {
+            playBriefly(view, 0.5)
+            return
+        }
+        let T = it.spine.width, H = it.h, D = p.depth
+        if let cover {
+            let art = picture(D, H, scale: scale) { drawFront($0, D, H, it.book, cover: cover, cloth: it.cloth) }
+            p.node.enumerateHierarchy { child, _ in
+                for m in child.geometry?.materials ?? [] where m.name == BookModel.frontBoard { m.diffuse.contents = art }
+            }
+        }
+        p.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode()
+        // Turned a quarter, the box runs from its pivot across its cover's width and forward by its thickness: set so its
+        // cover is centred on the slot it came from, a hand's breadth in front of the shelf.
+        // Brought toward you, and a touch larger, as a tape held up reads against the ones still on the shelf.
+        let lift: CGFloat = 1.1
+        let target = SCNVector3(Float(it.x + T / 2 - D * lift / 2), p.base.y + Float(4 * k), Float(26 * k))
+        // The glow waits where the tape is going and comes up as it arrives.
+        var halo: SCNNode?
+        if LamplitStyle.current.mood == .archive {
+            let h = Self.glow(width: D * lift, height: H * lift, k: k)
+            h.name = "presented glow"
+            h.position = SCNVector3(target.x + Float(D * lift / 2), target.y + Float(H * lift / 2), target.z - Float(1.5 * k))
+            h.opacity = 0
+            scene.rootNode.addChildNode(h)
+            halo = h
+        }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.42
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        p.node.position = target
+        p.node.eulerAngles = SCNVector3(0, -Float.pi / 2, 0)
+        p.node.scale = SCNVector3(Float(lift), Float(lift), Float(lift))
+        halo?.opacity = 1
+        SCNTransaction.commit()
+        playBriefly(view, 0.8)
+    }
+
+    /// A rounded frame of warm light that fades softly both ways from its middle.
+    private static let glowRim: UIImage = picture(120, 220, scale: 1, clear: true) { ctx in
+        let amber = UIColor(red: 1, green: 0.72, blue: 0.32, alpha: 1)
+        for i in 0 ..< 14 {
+            let inset = CGFloat(i) * 1.2
+            let a = 0.6 * (1 - abs(CGFloat(i) - 5) / 9)
+            ctx.setStrokeColor(amber.withAlphaComponent(max(0, a)).cgColor)
+            ctx.setLineWidth(2.4)
+            ctx.addPath(UIBezierPath(roundedRect: CGRect(x: inset, y: inset, width: 120 - 2 * inset, height: 220 - 2 * inset), cornerRadius: 10).cgPath)
+            ctx.strokePath()
+        }
+    }
+
     public static func height(k: CGFloat) -> CGFloat {
         ((16 * k).rounded() + (shelfHeight * k).rounded() + (12 * k).rounded()) * cos(shelfTilt * .pi / 180)
     }
@@ -184,6 +298,10 @@ public final class ShelfRow: ObservableObject, Identifiable {
         guard id != lifted else { return }
         let was = lifted
         lifted = id
+        if LamplitStyle.current.mood == .archive {
+            if let was { pivots[was]?.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode() }
+            if let id, let p = pivots[id], let it = items.first(where: { $0.id == id }) { p.node.addChildNode(Self.glow(width: it.w, height: it.h, k: k)) }
+        }
         #if os(tvOS)
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.18
@@ -198,7 +316,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
         playBriefly(view, 0.3)
         #else
         if let was, let p = pivots[was] { putBack(p.node, base: p.base) }
-        if let id, let p = pivots[id] { takeOut(p.node, base: p.base, k: k) { [weak self] in self?.lifted == id } }
+        // Not once it's being turned to face you (present), or the pull would drag it back to its slot.
+        if let id, let p = pivots[id] { takeOut(p.node, base: p.base, k: k) { [weak self] in self?.lifted == id && self?.presented != id } }
         playBriefly(view, 0.5)
         #endif
     }
