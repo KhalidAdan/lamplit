@@ -75,6 +75,10 @@ let shelves = layoutCase(books, width: 1180, k: 1, cloths: cloths, arrangement: 
 Each section starts a shelf under its name. Its face-out covers fill its first shelf; any that don't fit stand
 spine-out after them. `.newRelease` puts the shop's fluorescent sticker across a spine.
 
+Spines vary as a real shelf's do. Give `tapeFaces` the typefaces the studios used and each tape takes one, the same on
+every device; about half are printed black with the title in the film's colour, most of the rest in it, and the
+family films' clamshells white (`TapeScheme`).
+
 The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written
 inside a main-actor method.
 

@@ -11,8 +11,21 @@ public struct SpineFace {
     let upper: Bool
     let tracking: CGFloat
     let lineHeight: CGFloat
+    /// One of the app's tape faces (`LamplitStyle.tapeFaces`), by its place in the list.
+    var custom: Int? = nil
 
-    public func font(_ size: CGFloat) -> UIFont { serif ? LamplitStyle.current.text(size, weight) : LamplitStyle.current.ui(size, weight) }
+    public func font(_ size: CGFloat) -> UIFont {
+        if let custom, LamplitStyle.current.tapeFaces.indices.contains(custom) { return LamplitStyle.current.tapeFaces[custom].font(size) }
+        return serif ? LamplitStyle.current.text(size, weight) : LamplitStyle.current.ui(size, weight)
+    }
+
+    /// A tape's title face: the app's own, chosen for the tape, or the bookcase's heavy sans when the app gives none.
+    static func tapeTitle(for id: String) -> SpineFace {
+        let faces = LamplitStyle.current.tapeFaces
+        guard !faces.isEmpty else { return .tapeTitle }
+        let i = Int(stableHash(id + "face") % UInt32(faces.count)), f = faces[i]
+        return SpineFace(serif: false, weight: 0, upper: f.upper, tracking: f.tracking, lineHeight: f.lineHeight, custom: i)
+    }
 
     /// The spines' type: the title in Newsreader capitals, the surname in small Inter capitals, the number in Newsreader.
     public static let title = SpineFace(serif: true, weight: 500, upper: true, tracking: 0.09, lineHeight: 1.12)
@@ -35,7 +48,7 @@ private let widthsLock = NSLock()
 
 /// How long a run of text is per point of type, tracking included. Safe from any thread.
 public func measure(_ text: String, _ face: SpineFace) -> CGFloat {
-    let named = "\(face.serif)\(face.weight)", key = "\(named)|\(text)"
+    let named = face.custom.map { "tape\($0)" } ?? "\(face.serif)\(face.weight)", key = "\(named)|\(text)"
     widthsLock.lock(); let cached = widths[key]; widthsLock.unlock()
     let w: CGFloat
     if let cached { w = cached } else {
@@ -160,6 +173,9 @@ public struct SpineLayout {
     public let edge: CGFloat
     /// A tape's spine, printed rather than stamped (`init(tape:k:)`).
     public let tape: Bool
+    /// How a tape's spine is printed, and the face its title is set in.
+    public let scheme: TapeScheme
+    public let titleFace: SpineFace
     /// A tape's sticker, and the room left for it on the spine, from the top.
     public let sticker: TapeSticker?
     public let stickerTop: CGFloat
@@ -209,6 +225,7 @@ public struct SpineLayout {
                 self.titleTop = titleTop; self.titleBottom = titleBottom; self.author = withAuthor ? surname : nil
                 self.authorSize = authorSize; self.authorMid = authorMid; self.edge = edge; self.tape = false
                 self.sticker = nil; self.stickerTop = 0; self.stickerHeight = 0
+                self.scheme = .printed; self.titleFace = .title
                 return
             }
             if W < 64 * k { W += step } else { withAuthor = false }
@@ -247,10 +264,12 @@ public struct SpineLayout {
         }
         // A little short of the room, as a printer leaves it: type set to the very edge reads as touching what follows.
         let along = (titleBottom - titleTop) * 0.94
-        var best: ([String], CGFloat) = ([b.title.uppercased()], 0)
-        for lines in titleLines(b.title.uppercased(), SpineFace.tapeTitle).prefix(2) {
-            let longest = lines.map { measure($0, SpineFace.tapeTitle) }.max() ?? 1
-            let fit = min(across / (CGFloat(lines.count) * SpineFace.tapeTitle.lineHeight), along / longest)
+        let face = SpineFace.tapeTitle(for: b.id)
+        let title = face.upper ? b.title.uppercased() : b.title
+        var best: ([String], CGFloat) = ([title], 0)
+        for lines in titleLines(title, face).prefix(2) {
+            let longest = lines.map { measure($0, face) }.max() ?? 1
+            let fit = min(across / (CGFloat(lines.count) * face.lineHeight), along / longest)
             // One line wins unless two are clearly larger: a title read across a room reads best in one line.
             if fit > best.1 * (lines.count > 1 ? 1.25 : 1) { best = (lines, fit) }
         }
@@ -260,19 +279,22 @@ public struct SpineLayout {
         author = foot.isEmpty ? nil : foot; authorSize = footSize; authorMid = footMid
         self.edge = edge; tape = true
         sticker = b.sticker; self.stickerTop = stickerTop; self.stickerHeight = stickerHeight
+        titleFace = face
+        scheme = TapeScheme.of(b)
     }
 
     /// A tape's spine, printed in its colour: a darker band at the head with a thin light rule under it, the title, and
     /// the foot. No foil and no grain: it's ink on card.
     private func drawTape(_ ctx: CGContext, cloth p: Cloth, k: CGFloat) {
         let W = width, H = height
-        ctx.setFillColor(p.ground.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
-        ctx.setFillColor(p.foil.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: edge))
-        ctx.setFillColor(p.ink.ui.withAlphaComponent(0.55).cgColor); ctx.fill(CGRect(x: 0, y: edge, width: W, height: max(0.75, 0.8 * k)))
-        if tick > 0 { drawTick(ctx, cx: W / 2, cy: tickMid, d: tick, under: p.ground) }
-        drawSideways(ctx, lines, SpineFace.tapeTitle, size, cx: W / 2, cy: (titleTop + titleBottom) / 2, colour: p.ink.ui)
+        let ink = scheme.colours(p)
+        ctx.setFillColor(ink.ground.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        ctx.setFillColor(ink.band.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: edge))
+        ctx.setFillColor(ink.title.ui.withAlphaComponent(0.5).cgColor); ctx.fill(CGRect(x: 0, y: edge, width: W, height: max(0.75, 0.8 * k)))
+        if tick > 0 { drawTick(ctx, cx: W / 2, cy: tickMid, d: tick, under: ink.ground) }
+        drawSideways(ctx, lines, titleFace, size, cx: W / 2, cy: (titleTop + titleBottom) / 2, colour: ink.title.ui)
         if let author {
-            drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: p.ink.ui.withAlphaComponent(0.8))
+            drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: ink.foot.ui.withAlphaComponent(0.85))
         }
         switch sticker {
         case .exRental(let number): drawStoreLabel(ctx, number: number, W: W, top: stickerTop, height: stickerHeight, k: k)
@@ -341,6 +363,37 @@ public struct SpineLayout {
             ctx.setFillColor(p.foil.cg)
             ctx.fill(CGRect(x: W * 0.36, y: titleBottom + 4 * k, width: W * 0.28, height: hair))
             drawSideways(ctx, [author], SpineFace.author, authorSize, cx: W / 2, cy: authorMid, colour: p.ink.ui.withAlphaComponent(0.78))
+        }
+    }
+}
+
+/// How a tape's spine was printed. The studios' habits, roughly as a shelf of them shows: about half black with the
+/// title in the film's colour, most of the rest printed in it, and the family films' clamshells white.
+public enum TapeScheme: Sendable {
+    case black
+    case printed
+    case white
+
+    static func of(_ b: ShelfBook) -> TapeScheme {
+        let h = stableHash(b.id + "scheme") % 10
+        if case .tape(let clamshell) = b.form, clamshell { return h < 7 ? .white : .printed }
+        return h < 5 ? .black : .printed
+    }
+
+    /// The spine's ground, its head band, its title, and its foot, from the tape's colour.
+    func colours(_ p: Cloth) -> (ground: RGB, band: RGB, title: RGB, foot: RGB) {
+        let (h, s, l) = p.ground.hsl
+        switch self {
+        case .printed:
+            return (p.ground, p.foil, p.ink, p.ink)
+        case .black:
+            // The film's colour, lifted until it reads on black.
+            let title = RGB(h: h, s: min(1, s * 1.05), l: max(l, 0.55))
+            return (RGB(0x121212), p.ground, s < 0.15 ? RGB(0xe9e4d8) : title, RGB(0xb8b4ab))
+        case .white:
+            // The film's colour, deepened until it reads on white.
+            let title = RGB(h: h, s: min(1, s * 1.1), l: min(l, 0.42))
+            return (RGB(0xf1eee6), p.ground, s < 0.15 ? RGB(0x1d1b18) : title, RGB(0x55524c))
         }
     }
 }

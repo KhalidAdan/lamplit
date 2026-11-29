@@ -1,5 +1,20 @@
 import UIKit
 
+/// A typeface a tape's spine may be printed in.
+public struct TapeFace: Sendable {
+    /// The font at a size. Called from the threads that make shelves.
+    public var font: @Sendable (_ size: CGFloat) -> UIFont
+    /// Set in capitals, as most spines were, or as the title is written.
+    public var upper: Bool
+    /// Letter spacing, as a part of the size.
+    public var tracking: CGFloat
+    public var lineHeight: CGFloat
+
+    public init(upper: Bool = true, tracking: CGFloat = 0.01, lineHeight: CGFloat = 0.98, font: @escaping @Sendable (_ size: CGFloat) -> UIFont) {
+        self.font = font; self.upper = upper; self.tracking = tracking; self.lineHeight = lineHeight
+    }
+}
+
 /// What the shelves borrow from the app that shows them: the colour behind the scene, the colour of your place in a
 /// book, the two typefaces the spines are set in, and the case itself. An app sets it once, at launch, before any shelf
 /// is made.
@@ -19,6 +34,9 @@ public struct LamplitStyle {
     public var grain: Bool
     /// The lettering of the labels on the shelves' edges.
     public var labelInk: UIColor
+    /// The faces tapes' titles are printed in, as each studio set its own: every tape takes one of them, the same one
+    /// on every device. None, and every tape is set in the `ui` face, heavy.
+    public var tapeFaces: [TapeFace] = []
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))

@@ -36,6 +36,16 @@ final class LamplitTests: XCTestCase {
     }
 }
 
+/// The faces the studios printed spines in, as an app would give them.
+let studioFaces: [TapeFace] = [
+    TapeFace(tracking: 0.01, lineHeight: 0.95) { UIFont(name: "Futura-CondensedExtraBold", size: $0) ?? .boldSystemFont(ofSize: $0) },
+    TapeFace(tracking: 0.03) { UIFont(name: "DINCondensed-Bold", size: $0) ?? .boldSystemFont(ofSize: $0) },
+    TapeFace(tracking: 0.02) { UIFont(name: "Impact", size: $0) ?? .boldSystemFont(ofSize: $0) },
+    TapeFace(upper: false, tracking: 0) { UIFont(name: "Rockwell-Bold", size: $0) ?? .boldSystemFont(ofSize: $0) },
+    TapeFace(tracking: 0.14) { UIFont(name: "Futura-Medium", size: $0) ?? .systemFont(ofSize: $0) },
+    TapeFace(upper: false, tracking: 0) { UIFont(name: "Georgia-Bold", size: $0) ?? .boldSystemFont(ofSize: $0) },
+]
+
 /// Tapes: the same machinery, a different object.
 final class TapeTests: XCTestCase {
     private func tape(_ i: Int, _ title: String, clamshell: Bool = false, foot: String = "1986 · PG") -> ShelfBook {
@@ -51,6 +61,18 @@ final class TapeTests: XCTestCase {
         let clam = SpineLayout(tape(2, "Laser Lagoon", clamshell: true), k: 1)
         XCTAssertGreaterThan(clam.width, a.width, "a clamshell is fatter")
         XCTAssertGreaterThan(clam.height, a.height, "and taller")
+    }
+
+    func testEveryTapeKeepsItsLookAndTheShelfVaries() {
+        let saved = LamplitStyle.current
+        defer { LamplitStyle.current = saved }
+        LamplitStyle.current.tapeFaces = studioFaces
+        let tapes = (0..<60).map { tape($0, "Tape \($0)") }
+        let layouts = tapes.map { SpineLayout($0, k: 1) }
+        XCTAssertEqual(SpineLayout(tapes[7], k: 1).titleFace.custom, layouts[7].titleFace.custom, "the same tape, the same face")
+        XCTAssertGreaterThan(Set(layouts.compactMap(\.titleFace.custom)).count, 3, "a shelf has many faces")
+        let black = layouts.filter { $0.scheme == .black }.count
+        XCTAssertTrue((15...45).contains(black), "about half are black spines: \(black) of 60")
     }
 
     func testATapesTitleFitsItsSpineAndNeverCuts() {
@@ -81,8 +103,10 @@ final class TapeTests: XCTestCase {
     /// Draws a shelf of tapes to a picture, for looking at: set LAMPLIT_SNAPSHOT to a folder to keep it.
     func testAShelfOfTapesDraws() throws {
         let titles = ["Neon Dragnet", "Mall Rats From Mars", "Summer at Camp Kickback", "The Last Arcade", "Midnight Paper Route",
-                      "Turbo Cop II", "Laser Lagoon", "Ghosts of Grover Street", "Detention Club", "Rad Racers", "Jaws"]
-        let colours: [UInt32] = [0xe8366e, 0x0f6e8c, 0xc2410c, 0x5b21b6, 0x7f1d1d, 0x15803d, 0xdb2777, 0x1d4ed8, 0xf5d327, 0x111111, 0xffffff]
+                      "Turbo Cop II", "Laser Lagoon", "Ghosts of Grover Street", "Detention Club", "Rad Racers", "Jaws",
+                      "Moonlight Rollerdrome", "Iron Mustang", "Satellite Summer", "Volcano High", "Code Name: Cassette"]
+        let colours: [UInt32] = [0xe8366e, 0x0f6e8c, 0xc2410c, 0x5b21b6, 0x7f1d1d, 0x15803d, 0xdb2777, 0x1d4ed8, 0xf5d327, 0x111111,
+                                 0xffffff, 0x2a9d8f, 0xe76f51, 0x264653, 0xf4a261, 0x8338ec]
         let books = titles.enumerated().map { tape($0.offset, $0.element, clamshell: $0.offset % 4 == 3) }
         var cloths: [String: Cloth] = [:]
         for (i, b) in books.enumerated() { cloths[b.coverHash!] = .printed(RGB(colours[i])) }
@@ -92,7 +116,8 @@ final class TapeTests: XCTestCase {
         LamplitStyle.current.caseBoard = RGB(0xf1ede5)
         LamplitStyle.current.grain = false
         LamplitStyle.current.labelInk = UIColor(white: 0.1, alpha: 0.55)
-        let width: CGFloat = 900
+        LamplitStyle.current.tapeFaces = studioFaces
+        let width: CGFloat = 1100
         let shelves = layoutCase(books, width: width, k: 1, cloths: cloths)
         let row = ShelfRow(id: 0, items: shelves[0], width: width, k: 1, scale: 2)
         let renderer = SCNRenderer(device: GraphicsCard.device, options: nil)
@@ -187,6 +212,7 @@ final class HomeCaseTests: XCTestCase {
         LamplitStyle.current.caseBoard = RGB(0xeee7da)
         LamplitStyle.current.grain = false
         LamplitStyle.current.labelInk = UIColor(white: 0.12, alpha: 0.6)
+        LamplitStyle.current.tapeFaces = studioFaces
         let width: CGFloat = 1100
         let shelves = layoutCase(books, width: width, k: 1, cloths: cloths, arrangement: .asGiven, covers: covers)
         let folder = ProcessInfo.processInfo.environment["LAMPLIT_SNAPSHOT"] ?? NSTemporaryDirectory()
