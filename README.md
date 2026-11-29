@@ -11,15 +11,16 @@ does.
 
 | | |
 | --- | --- |
-| `ShelfBook` | A book as the shelves know it: title, author, length, cover hash, when it came, how far you are. The app's own record rides along as `source`. |
+| `ShelfBook` | A book as the shelves know it: title, author, length, cover hash, when it came, how far you are. The app's own record rides along as `source`. Its `form` is a book, or a tape. |
 | `ShelfLayout.swift` | The rules: every book spine-out, newest first, a label on the shelf's edge where each month begins, spines as thick as the books are long. `layoutCase` fills a case; `layoutLine` makes one long shelf. |
 | `ShelfRow` | One shelf as its own SceneKit scene, for the TV and the iPad. It draws only when something on it moves; a shelf not in use shows a still picture of itself. |
 | `LongShelf` | The phone's: every book on one long shelf, seen by one camera that walks along it. |
 | `BookInHand` | The book you're on, off the shelf: it turns from its spine to its front, and its cover is the one picture the shelves ever fetch. |
 | `BookModel`, `Spine.swift`, `Cloth` | A hardback as a binder makes one, its spine's lettering, and a cloth matched to its cover. |
+| `TapeModel` | A video cassette's box: a printed cardboard slipcase, or a fatter plastic clamshell. Its spine is printed, not stamped; `Cloth.printed` is its exact colour. |
 | `Lamplight` | The light: overhead lamps at 3000 K, little fill, after Néstor Almendros. |
 | `SpineSheets`, `GraphicsCard` | Where the memory goes: spines packed onto shared textures, pictures kept on the graphics card alone. |
-| `LamplitStyle` | What the shelves borrow from the app: the colour behind the scene, the colour of your place, and the two typefaces. |
+| `LamplitStyle` | What the shelves borrow from the app: the colour behind the scene, the colour of your place, the two typefaces, and the case: its colours, and wood grain or paint. |
 | `Measuring` | Where the shelves report their speed, for an app that measures it. |
 
 ## Using it
@@ -48,6 +49,23 @@ let books = myBooks.map { ShelfBook(id: $0.id, title: $0.title, author: $0.autho
 let shelves = layoutCase(books, width: 1180, k: 1, cloths: [:])
 let row = ShelfRow(id: 0, items: shelves[0], width: 1180, k: 1, scale: 2)
 ```
+
+A tape stands the same way, with `form: .tape(clamshell:)`; its `author` is what its spine's foot says, printed as given:
+
+```swift
+ShelfBook(id: film.id, title: film.title, author: "1986 · PG", words: 0, coverHash: film.posterKey, added: film.added,
+          fraction: 0, finished: false, source: film, form: .tape(clamshell: false))
+```
+
+Give each a `Cloth.printed(colour)` under its cover hash in `cloths`, and paint the case if you like:
+
+```swift
+LamplitStyle(canvas: .black, place: .orange, text: serif, ui: sans,
+             caseBack: RGB(0xe2d9c9), caseBoard: RGB(0xeee7da), grain: false, labelInk: UIColor(white: 0.12, alpha: 0.6))
+```
+
+The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written
+inside a main-actor method.
 
 Ribbon's `packages/apple/Ribbon/Bookcase/` is the whole of an app built on it.
 

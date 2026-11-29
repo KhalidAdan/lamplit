@@ -102,8 +102,10 @@ public final class ShelfRow: ObservableObject, Identifiable {
               centre: SCNVector3(Float(W / 2), Float(shelfH / 2), Float(-depth / 2)), reach: W * 0.58)
     }
 
-    /// The case's wood: its colour with the grain running along the shelf. Matte, as old wood is.
+    /// The case's wood: its colour with the grain running along the shelf. Matte, as old wood is. A painted case
+    /// (`LamplitStyle.grain` off) is the colour alone, and a little smoother.
     public static func wood(_ colour: RGB, rough: CGFloat, along W: CGFloat) -> SCNMaterial {
+        guard LamplitStyle.current.grain else { return BookModel.material(colour.ui, rough: rough * 0.8 as NSNumber) }
         let m = BookModel.material(colour.ui, rough: rough as NSNumber)
         m.multiply.contents = BookTextures.woodGrain
         m.multiply.intensity = 0.5
@@ -206,7 +208,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
 public let shelfTilt: CGFloat = 6
 
 /// The labels' lettering on the dark wood.
-public let labelInk = UIColor(white: 1, alpha: 0.5)
+public var labelInk: UIColor { LamplitStyle.current.labelInk }
 
 /// Each label on a shelf's edge where it begins, unless it would run into the one before.
 public func drawLabels(_ items: [ShelfItem], k: CGFloat, boardH: CGFloat, _ draw: (_ label: String, _ x: CGFloat, _ width: CGFloat) -> Void) {
@@ -245,11 +247,16 @@ public func standingBooks(_ items: [ShelfItem], k: CGFloat, scale: CGFloat, fron
 /// with the rest of the shelf's, and it isn't ready to draw until they're made.
 public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGFloat, sheets: SpineSheets? = nil, copies: GraphicsCard.Copies? = nil) -> StandingBook {
     let b = it.book
-    let d = min((it.h * 0.66).rounded(), (144 * k).rounded())
+    let d = depthOnShelf(it, k: k)
     let dress = spineDress(it, front: it.cloth.ground.ui, k: k, scale: scale, sheets: sheets, copies: copies)
-    let box = BookModel.make(T: it.w, H: it.h, D: d, look: dress.look, paperback: b.paperback)
-    // The spine's crown at the shelf's front line, where the flat spine stood.
-    box.position = SCNVector3(0, 0, Float(-BookModel.roundness(it.w, paperback: b.paperback)))
+    let box: SCNNode
+    if case .tape(let clamshell) = b.form {
+        box = TapeModel.make(T: it.w, H: it.h, D: d, look: dress.look, clamshell: clamshell)
+    } else {
+        box = BookModel.make(T: it.w, H: it.h, D: d, look: dress.look, paperback: b.paperback)
+        // The spine's crown at the shelf's front line, where the flat spine stood.
+        box.position = SCNVector3(0, 0, Float(-BookModel.roundness(it.w, paperback: b.paperback)))
+    }
     let pivot = SCNNode()
     pivot.name = b.id
     pivot.position = SCNVector3(Float(it.x), 0, 0)
@@ -271,6 +278,13 @@ public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGF
     return StandingBook(node: node, pivot: pivot, depth: d, spine: dress.flat)
 }
 
+/// How deep a book stands on the shelf, from its spine back: a book two thirds of its height, held to the shelf's
+/// depth; a tape as deep as its box.
+func depthOnShelf(_ it: ShelfItem, k: CGFloat) -> CGFloat {
+    if case .tape(let clamshell) = it.book.form { return (it.h * TapeModel.depthRatio(clamshell: clamshell)).rounded() }
+    return min((it.h * 0.66).rounded(), (144 * k).rounded())
+}
+
 /// A spine's art and its foil: the lettering and rules stamped in metal and smoother than the cloth around them.
 /// A paperback's spine is printed, so it has no foil; a hardback's headband is in its foil's colour and cream.
 /// The art goes to the graphics card, onto the shelf's sheets if it has them, and `flat`, if wanted, is the same art as
@@ -281,7 +295,8 @@ public func spineDress(_ it: ShelfItem, front: Any, k: CGFloat, scale: CGFloat, 
     let shared = sheets?.put(art, for: it.id)
     var dress = BookLook(spine: shared?.sheet ?? GraphicsCard.colour(art) ?? art, front: front, cloth: p.ground.ui)
     dress.spinePlace = shared?.place
-    if !it.book.paperback {
+    // A tape's spine is printed: no foil.
+    if !it.book.paperback, !it.book.isTape {
         let white = RGB(0xffffff)
         dress.spineFoil = GraphicsCard.foil(s.width, s.height, scale: max(1, scale / 2), copies: copies) {
             s.draw($0, cloth: Cloth(ground: RGB(0x000000), ink: white, foil: white), k: k, mask: true)

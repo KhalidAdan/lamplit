@@ -19,6 +19,9 @@ public struct SpineFace {
     public static let author = SpineFace(serif: false, weight: 600, upper: true, tracking: 0.18, lineHeight: 1)
     public static let number = SpineFace(serif: true, weight: 500, upper: false, tracking: 0, lineHeight: 1)
     public static let label = SpineFace(serif: false, weight: 600, upper: true, tracking: 0.1, lineHeight: 1)
+    /// A tape's: the title in the app's sans at its heaviest, condensed and tight as box art sets it; its foot small.
+    public static let tapeTitle = SpineFace(serif: false, weight: 850, upper: true, tracking: 0.01, lineHeight: 0.98)
+    public static let tapeFoot = SpineFace(serif: false, weight: 700, upper: true, tracking: 0.12, lineHeight: 1)
 }
 
 /// The title's size on every spine with room for it, and the smallest it may go; the author's size. At k = 1.
@@ -155,10 +158,13 @@ public struct SpineLayout {
     public let authorMid: CGFloat
     /// From the head (and the foot) to the first rule.
     public let edge: CGFloat
+    /// A tape's spine, printed rather than stamped (`init(tape:k:)`).
+    public let tape: Bool
 
     /// Fit a spine: the title at the shelf's one size if it fits on one line, then two, then three; smaller only when it
     /// must, and wider before it gets too small. Never cut.
     init(_ b: ShelfBook, k: CGFloat) {
+        if b.isTape { self = SpineLayout(tape: b, k: k); return }
         let (number, main) = spineTitle(b.title)
         let options = titleLines(main.uppercased(), SpineFace.title)
         let (startWidth, H) = spineSize(b, k)
@@ -197,16 +203,62 @@ public struct SpineLayout {
                 self.width = W; self.height = H; self.number = number; self.numberSize = numberSize; self.numberMid = numberMid
                 self.tick = tick; self.tickMid = tickMid; self.lines = pick.0; self.size = max(pick.1, smallestTitle * k * 0.9)
                 self.titleTop = titleTop; self.titleBottom = titleBottom; self.author = withAuthor ? surname : nil
-                self.authorSize = authorSize; self.authorMid = authorMid; self.edge = edge
+                self.authorSize = authorSize; self.authorMid = authorMid; self.edge = edge; self.tape = false
                 return
             }
             if W < 64 * k { W += step } else { withAuthor = false }
         }
     }
 
+    /// A tape's spine, as the studios printed them: a band at the head, the title as large as the spine allows along its
+    /// length, on one line or two, and at the foot what the app gives as the author (a year, a rating). Every tape of a
+    /// kind is the same width, so the title fits the spine rather than the spine the title. Never cut.
+    init(tape b: ShelfBook, k: CGFloat) {
+        let (W, H) = spineSize(b, k)
+        let pad = (W * 0.14).rounded(), across = W - 2 * pad
+        let band = (H * 0.1).rounded(), edge = band
+        let foot = b.author.trimmingCharacters(in: .whitespaces).uppercased()
+        let footSize = min(6.5 * k, across * 0.55)
+        let footLength = foot.isEmpty ? 0 : measure(foot, SpineFace.tapeFoot) * footSize
+        let footMid = H - 7 * k - footLength / 2
+        let tick = b.finished ? min(across, 9 * k) : 0
+        let tickMid = band + 4 * k + tick / 2
+        let titleTop = band + 6 * k + (tick > 0 ? tick + 4 * k : 0)
+        let titleBottom = foot.isEmpty ? H - 8 * k : footMid - footLength / 2 - 14 * k
+        // A little short of the room, as a printer leaves it: type set to the very edge reads as touching what follows.
+        let along = (titleBottom - titleTop) * 0.94
+        var best: ([String], CGFloat) = ([b.title.uppercased()], 0)
+        for lines in titleLines(b.title.uppercased(), SpineFace.tapeTitle).prefix(2) {
+            let longest = lines.map { measure($0, SpineFace.tapeTitle) }.max() ?? 1
+            let fit = min(across / (CGFloat(lines.count) * SpineFace.tapeTitle.lineHeight), along / longest)
+            // One line wins unless two are clearly larger: a title read across a room reads best in one line.
+            if fit > best.1 * (lines.count > 1 ? 1.25 : 1) { best = (lines, fit) }
+        }
+        width = W; height = H; number = nil; numberSize = 0; numberMid = 0
+        self.tick = tick; self.tickMid = tickMid; lines = best.0; size = min(best.1, 22 * k)
+        self.titleTop = titleTop; self.titleBottom = titleBottom
+        author = foot.isEmpty ? nil : foot; authorSize = footSize; authorMid = footMid
+        self.edge = edge; tape = true
+    }
+
+    /// A tape's spine, printed in its colour: a darker band at the head with a thin light rule under it, the title, and
+    /// the foot. No foil and no grain: it's ink on card.
+    private func drawTape(_ ctx: CGContext, cloth p: Cloth, k: CGFloat) {
+        let W = width, H = height
+        ctx.setFillColor(p.ground.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        ctx.setFillColor(p.foil.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: edge))
+        ctx.setFillColor(p.ink.ui.withAlphaComponent(0.55).cgColor); ctx.fill(CGRect(x: 0, y: edge, width: W, height: max(0.75, 0.8 * k)))
+        if tick > 0 { drawTick(ctx, cx: W / 2, cy: tickMid, d: tick, under: p.ground) }
+        drawSideways(ctx, lines, SpineFace.tapeTitle, size, cx: W / 2, cy: (titleTop + titleBottom) / 2, colour: p.ink.ui)
+        if let author {
+            drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: p.ink.ui.withAlphaComponent(0.8))
+        }
+    }
+
     /// Draw the spine in its cloth. `mask` draws the same spine as a map for the 3D book's foil, in the cloth given
     /// (black and grey for what's metal, light and dark for what's smooth): no grain, no tick.
     func draw(_ ctx: CGContext, cloth p: Cloth, k: CGFloat, mask: Bool = false) {
+        if tape { drawTape(ctx, cloth: p, k: k); return }
         let W = width, H = height
         ctx.setFillColor(p.ground.cg); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
         if !mask { grain(ctx, CGRect(x: 0, y: 0, width: W, height: H), alpha: 0.05) }

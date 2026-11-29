@@ -37,6 +37,19 @@ public struct Cloth {
     public let foil: RGB
     public var alternatives: [Cloth] = []
 
+    public init(ground: RGB, ink: RGB, foil: RGB, alternatives: [Cloth] = []) {
+        self.ground = ground; self.ink = ink; self.foil = foil; self.alternatives = alternatives
+    }
+
+    /// Printed rather than bound, as a tape's box is: the colour itself, not the nearest cloth, so a shelf of tapes is as
+    /// loud as the shop's was. Its ink is whichever of cream and near-black reads on it; its band at the head (`foil`) is
+    /// the colour, deepened.
+    public static func printed(_ c: RGB) -> Cloth {
+        let (h, s, l) = c.hsl
+        let light = (0.299 * Double(c.r) + 0.587 * Double(c.g) + 0.114 * Double(c.b)) / 255 > 0.62
+        return Cloth(ground: c, ink: light ? darkInk : RGB(0xfbf7ee), foil: RGB(h: h, s: min(1, s * 1.1), l: l * 0.55))
+    }
+
     static let cream = RGB(0xf2ebdd), darkInk = RGB(0x1d1b18)
     static let gold = RGB(0xcdb27a), silver = RGB(0xc9ccd1), copper = RGB(0xc48d62)
 

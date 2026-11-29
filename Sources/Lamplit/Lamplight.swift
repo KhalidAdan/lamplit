@@ -5,9 +5,9 @@ import UIKit
 /// so the scene keeps its depth, muted colour, dark real wood, nothing white fighting the warm lamp. Overhead lamps at
 /// 3000 K, chosen by the owner from four moods on 7 November 2026 ("a PI's shelf in a Marlowe book").
 public enum Lamplight {
-    /// Dark walnut: the case's back, and its boards.
-    public static let caseBack = RGB(0x1f1610)
-    public static let caseBoard = RGB(0x3b2a1c)
+    /// The case's back, and its boards: dark walnut unless the app paints it (`LamplitStyle`).
+    public static var caseBack: RGB { LamplitStyle.current.caseBack }
+    public static var caseBoard: RGB { LamplitStyle.current.caseBoard }
 }
 
 /// Where a shelf's lamps hang: spread along it, just under the shelf above, a little in front.

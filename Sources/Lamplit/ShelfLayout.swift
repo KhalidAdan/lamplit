@@ -23,6 +23,15 @@ public struct ShelfItem: Identifiable {
     public var h: CGFloat { spine.height }
 }
 
+/// A tape's box as the shops shelved them: every slipcase 188 mm tall and 25 mm thick, a clamshell 205 by 33. Drawn
+/// nearly the shelf's height, and a third again as thick as life, as a book's spine is drawn bolder, so a spine can be
+/// read from across a room.
+func tapeSize(clamshell: Bool, _ k: CGFloat) -> (CGFloat, CGFloat) {
+    let h = shelfHeight * k * (clamshell ? 0.9 : 0.84)
+    let t = h * (clamshell ? 33.0 / 205 : 25.0 / 188) * 1.35
+    return (t.rounded(), h.rounded())
+}
+
 /// A book's thickness, made the way a binder makes one, then drawn a little bolder than life. Pages hold 500 words
 /// (the owner's choice: a denser page, a slimmer book). A hardback's paper is 0.065 mm a page and its two boards
 /// 2.75 mm each; a paperback's paper is thinner, 0.055 mm, under a card cover. A shelf is a 234 mm hardback's height,
@@ -37,6 +46,7 @@ public func thickness(_ b: ShelfBook, _ k: CGFloat) -> CGFloat {
 
 /// A spine's starting width and its height: books stand between three quarters of the shelf's height and nearly all of it.
 public func spineSize(_ b: ShelfBook, _ k: CGFloat) -> (CGFloat, CGFloat) {
+    if case .tape(let clamshell) = b.form { return tapeSize(clamshell: clamshell, k) }
     let height = 0.76 + CGFloat(stableHash(b.id + "h") % 22) / 100
     return (thickness(b, k).rounded(), (shelfHeight * k * height).rounded())
 }

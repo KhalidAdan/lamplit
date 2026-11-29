@@ -94,7 +94,7 @@ public final class BookInHand {
 
     /// The front board with its cover on it, and the same picture at its softest: drawn small and stretched back to size.
     private nonisolated static func fronts(_ it: ShelfItem, cover: CGImage, scale: CGFloat) -> (soft: UIImage, sharp: UIImage) {
-        let H = it.h, D = (H * 0.68).rounded(), s = min(3, scale * 1.25)
+        let H = it.h, D = inHandDepth(it), s = min(3, scale * 1.25)
         let sharp = picture(D, H, scale: s) { drawFront($0, D, H, it.book, cover: cover, cloth: it.cloth) }
         let small = picture(max(2, D / 14), max(2, H / 14), scale: 1) { _ in sharp.draw(in: CGRect(x: 0, y: 0, width: max(2, D / 14), height: max(2, H / 14))) }
         let soft = picture(D, H, scale: 1) { ctx in
@@ -154,17 +154,24 @@ public final class BookInHand {
     private static func build(_ it: ShelfItem, k: CGFloat, scale: CGFloat) -> SCNNode {
         let b = it.book
         // Drawn at the screen's own density: the book in hand is about twice its size on the shelf.
-        let W = it.w, H = it.h, D = (H * 0.68).rounded(), s = min(3, scale * 1.25)
+        let W = it.w, H = it.h, D = inHandDepth(it), s = min(3, scale * 1.25)
         let front = picture(D, H, scale: s) { drawFront($0, D, H, b, cover: nil, cloth: it.cloth) }
         let look = spineDress(it, front: GraphicsCard.colour(front) ?? front, k: k, scale: s).look
-        let model = BookModel.make(T: W, H: H, D: D, look: look, paperback: b.paperback)
+        let model: SCNNode, R: CGFloat
+        if case .tape(let clamshell) = b.form {
+            model = TapeModel.make(T: W, H: H, D: D, look: look, clamshell: clamshell)
+            R = 0
+        } else {
+            model = BookModel.make(T: W, H: H, D: D, look: look, paperback: b.paperback)
+            R = BookModel.roundness(W, paperback: b.paperback)
+        }
         // Turned about its own middle.
-        let R = BookModel.roundness(W, paperback: b.paperback)
         model.position = SCNVector3(Float(-W / 2), Float(-H / 2), Float((D - R) / 2))
         let node = SCNNode()
         node.addChildNode(model)
-        // Your place: the ribbon hangs out of the pages, as far through the book as you are, counted from the front board.
-        if b.fraction > 0, !b.finished {
+        // Your place: the ribbon hangs out of the pages, as far through the book as you are, counted from the front
+        // board. A tape has no pages; its place is the ribbon on the shelf.
+        if b.fraction > 0, !b.finished, !b.isTape {
             let board = min(max(H * 0.011, 1.0), W * 0.12)
             let ribbon = SCNNode(geometry: swallowtail(width: 5 * k, length: H * 0.16))
             ribbon.eulerAngles = SCNVector3(0, Float.pi / 2, 0)
@@ -172,6 +179,12 @@ public final class BookInHand {
             model.addChildNode(ribbon)
         }
         return node
+    }
+
+    /// How wide a cover is in the hand: a book's two thirds of its height, a tape's its box's.
+    private nonisolated static func inHandDepth(_ it: ShelfItem) -> CGFloat {
+        if case .tape(let clamshell) = it.book.form { return (it.h * TapeModel.depthRatio(clamshell: clamshell)).rounded() }
+        return (it.h * 0.68).rounded()
     }
 
     /// Turned by hand, on a touch screen.
