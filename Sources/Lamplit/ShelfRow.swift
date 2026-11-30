@@ -99,7 +99,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
             pivots[it.id] = (book.pivot, book.pivot.position, book.depth)
         }
 
-        light(scene, shelf: ShelfRig(width: W, shelfH: shelfH, pad: pad, depth: depth, front: front, k: k),
+        light(scene, shelf: ShelfRig(width: W, shelfH: shelfH, pad: pad, depth: depth, front: front, k: k, level: id, pitch: Self.height(k: k)),
               centre: SCNVector3(Float(W / 2), Float(shelfH / 2), Float(-depth / 2)), reach: W * 0.58)
     }
 
@@ -138,10 +138,17 @@ public final class ShelfRow: ObservableObject, Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.flat = [:] }
     }
 
+    /// Whether a tape takes the bulb's catch light (`catchCategory`): it does while it's in your hand.
+    private func caught(_ id: String?, _ on: Bool) {
+        guard let id, let p = pivots[id] else { return }
+        p.node.enumerateHierarchy { n, _ in n.categoryBitMask = on ? n.categoryBitMask | catchCategory : n.categoryBitMask & ~catchCategory }
+    }
+
     /// The book in hand back in its place at once, without a movement, and its glow out.
     private func setDown() {
         guard let id = lifted, let p = pivots[id] else { return }
         lifted = nil
+        caught(id, false)
         p.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode()
         p.node.removeAllAnimations()
         SCNTransaction.begin()
@@ -247,7 +254,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
         let target = SCNVector3(Float(it.x + T / 2 - D * lift / 2), p.base.y + Float(4 * k), Float(26 * k))
         // The glow waits where the tape is going and comes up as it arrives.
         var halo: SCNNode?
-        if LamplitStyle.current.mood == .archive {
+        caught(id, true)
+        if LamplitStyle.current.mood == .archive, LamplitStyle.current.bulb == nil {
             let h = Self.glow(width: D * lift, height: H * lift, k: k)
             h.name = "presented glow"
             h.position = SCNVector3(target.x + Float(D * lift / 2), target.y + Float(H * lift / 2), target.z - Float(1.5 * k))
@@ -298,7 +306,10 @@ public final class ShelfRow: ObservableObject, Identifiable {
         guard id != lifted else { return }
         let was = lifted
         lifted = id
-        if LamplitStyle.current.mood == .archive {
+        if LamplitStyle.current.bulb != nil {
+            // Tipped out of the shelf's shadow, it's in the bulb's light (rule 1: no light without a source).
+            caught(was, false); caught(id, true)
+        } else if LamplitStyle.current.mood == .archive {
             if let was { pivots[was]?.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode() }
             if let id, let p = pivots[id], let it = items.first(where: { $0.id == id }) { p.node.addChildNode(Self.glow(width: it.w, height: it.h, k: k)) }
         }

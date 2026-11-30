@@ -18,15 +18,38 @@ public struct ShelfRig {
     let depth: CGFloat
     let front: CGFloat
     public let k: CGFloat
+    /// Which shelf this is, counted down from the top, and how far apart shelves are: where it is under the bulb.
+    public var level: Int = 0
+    public var pitch: CGFloat = 0
 
-    public init(width: CGFloat, shelfH: CGFloat, pad: CGFloat, depth: CGFloat, front: CGFloat, k: CGFloat) {
+    public init(width: CGFloat, shelfH: CGFloat, pad: CGFloat, depth: CGFloat, front: CGFloat, k: CGFloat, level: Int = 0, pitch: CGFloat = 0) {
         self.width = width; self.shelfH = shelfH; self.pad = pad; self.depth = depth; self.front = front; self.k = k
+        self.level = level; self.pitch = pitch
+    }
+
+    /// The bulb, in this shelf's own space: above the case's top, which is `level` shelves above this one's.
+    func bulbPosition(_ b: Bulb) -> SCNVector3 {
+        let top = CGFloat(level + 1) * pitch
+        return SCNVector3(Float(width * b.across), Float(top + b.above * k), Float(front + b.out * k))
+    }
+
+    /// Where the bulb is aimed, the same spot on the case for every shelf: the second shelf down, where hands reach.
+    func bulbAim(_ b: Bulb) -> SCNVector3 {
+        SCNVector3(Float(width * b.across), Float(CGFloat(level + 1) * pitch - 1.5 * pitch), Float(front))
     }
 }
+
+/// The light that finds the tape in your hand: the bulb's, falling only on that tape (`catchCategory`), as if it had
+/// tipped out of the shelf's shadow into the light.
+public let catchCategory = 1 << 4
 
 /// Light a scene: a shelf's row of lamps, or, with no shelf, one lamp over the book in your hand.
 public func light(_ scene: SCNScene, shelf: ShelfRig?, centre: SCNVector3, reach: CGFloat) {
     lightRoom(scene, centre: centre, reach: reach)
+    if let s = shelf, let b = LamplitStyle.current.bulb {
+        hangBulb(b, s, in: scene, centre: centre)
+        return
+    }
     if let s = shelf {
         let count = lampCount(along: s.width, k: s.k)
         for i in 0 ..< count {
@@ -42,6 +65,56 @@ public func light(_ scene: SCNScene, shelf: ShelfRig?, centre: SCNVector3, reach
     }
 }
 
+/// One bare bulb for the whole case: a hard warm key from above and in front, the room's warm bounce, the TV's faint
+/// blue from behind you, and the catch light kept for the tape in your hand.
+func hangBulb(_ b: Bulb, _ s: ShelfRig, in scene: SCNScene, centre: SCNVector3) {
+    let at = s.bulbPosition(b)
+    let key = SCNLight()
+    key.type = .spot
+    key.temperature = b.temperature
+    // A pool on the upper shelves, falling away below and to the sides.
+    key.spotInnerAngle = 25
+    key.spotOuterAngle = 85
+    // Small, so hard: a bulb's shadows have edges.
+    key.castsShadow = true
+    key.shadowMode = .forward
+    key.shadowRadius = 1.5
+    key.shadowSampleCount = 4
+    key.shadowColor = UIColor(white: 0, alpha: 0.82)
+    key.shadowMapSize = CGSize(width: 2048, height: 2048)
+    // The top shelf as brightly lit as the old lamps lit it; each one down a little less, as the bulb is further away
+    // (half as steeply as real light falls off, so the bottom shelf can still be read).
+    let d = CGFloat(sqrt(pow(at.y - centre.y, 2) + pow(at.z - centre.z, 2)))
+    let top = CGFloat(sqrt(pow(Float(s.pitch + b.above * s.k) - centre.y, 2) + pow(at.z - centre.z, 2)))
+    key.intensity = 4.2 * top * top * (d / top)
+    key.categoryBitMask = ~catchCategory & 0xffff | 1
+    let node = SCNNode(); node.light = key; node.name = "light"
+    node.position = at
+    node.look(at: s.bulbAim(b))
+    scene.rootNode.addChildNode(node)
+
+    // The same bulb, falling only on the tape in your hand.
+    let catchLight = key.copy() as! SCNLight
+    catchLight.castsShadow = false
+    catchLight.intensity = key.intensity * 1.0
+    catchLight.categoryBitMask = catchCategory
+    let c = SCNNode(); c.light = catchLight; c.name = "light"
+    c.position = at
+    c.look(at: s.bulbAim(b))
+    scene.rootNode.addChildNode(c)
+
+    if b.tvGlow > 0 {
+        let tv = SCNLight()
+        tv.type = .directional
+        tv.temperature = 9500
+        tv.intensity = 16 * b.tvGlow
+        let t = SCNNode(); t.light = tv; t.name = "light"
+        t.position = SCNVector3(centre.x - 300, centre.y - 400, centre.z + 2500)
+        t.look(at: centre)
+        scene.rootNode.addChildNode(t)
+    }
+}
+
 /// Everything but the lamps: the room's faint ambient and the fill bounced back from it. Clears the scene's lights first.
 public func lightRoom(_ scene: SCNScene, centre: SCNVector3, reach: CGFloat) {
     scene.rootNode.childNodes.filter { $0.name == "light" }.forEach { $0.removeFromParentNode() }
@@ -49,13 +122,15 @@ public func lightRoom(_ scene: SCNScene, centre: SCNVector3, reach: CGFloat) {
     _ = BookTextures.studioReady
     scene.lightingEnvironment.contents = BookTextures.studio
     let archive = LamplitStyle.current.mood == .archive
-    scene.lightingEnvironment.intensity = archive ? 0.32 : 0.25
+    let bulb = LamplitStyle.current.bulb
+    // Under one bulb at night the room gives back little, and what it gives back is the bulb's own warmth.
+    scene.lightingEnvironment.intensity = bulb != nil ? 0.06 : archive ? 0.32 : 0.25
     // The fill: a whisper of the lamp's own warmth bounced back from the room. In the archive a little more of it, and
     // from a little higher, as the lamps' light comes back off the floor and the ceiling onto the spines' faces.
     let fill = SCNLight()
     fill.type = .directional
-    fill.temperature = archive ? 3100 : 2700
-    fill.intensity = archive ? 110 : 70
+    fill.temperature = bulb.map(\.temperature) ?? (archive ? 3100 : 2700)
+    fill.intensity = bulb != nil ? 40 : archive ? 110 : 70
     let node = SCNNode()
     node.light = fill
     node.name = "light"

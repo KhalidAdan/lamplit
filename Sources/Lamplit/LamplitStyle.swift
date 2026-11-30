@@ -52,6 +52,9 @@ public struct LamplitStyle {
     /// How much thicker than life a tape's spine is drawn: a third again by default, to read across a room; 1 for a
     /// shelf as it really stands.
     public var tapeThickness: CGFloat = 1.35
+    /// One bare bulb lighting the whole case, instead of a lamp under each shelf: where it hangs, and how warm. Each
+    /// shelf takes its light from the same bulb, so the lower ones, further from it, are a little darker.
+    public var bulb: Bulb?
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))
@@ -84,4 +87,19 @@ public struct LamplitStyle {
         text: { size, weight in .systemFont(ofSize: size, weight: UIFont.Weight((weight - 400) / 500)) },
         ui: { size, weight in .systemFont(ofSize: size, weight: UIFont.Weight((weight - 400) / 500)) }
     )
+}
+
+/// A bare bulb hanging in front of the case: `above` the case's top and `out` from the spines, in points at k = 1,
+/// across the case at `across` (0 its left, 1 its right). Small, so its shadows are hard; warm, as a household bulb is.
+public struct Bulb: Sendable {
+    public var above: CGFloat
+    public var out: CGFloat
+    public var across: CGFloat
+    public var temperature: CGFloat
+    /// The cool light of a TV behind you, on low: a faint blue from in front and below. 0 for none.
+    public var tvGlow: CGFloat
+
+    public init(above: CGFloat = 260, out: CGFloat = 650, across: CGFloat = 0.5, temperature: CGFloat = 2300, tvGlow: CGFloat = 1) {
+        self.above = above; self.out = out; self.across = across; self.temperature = temperature; self.tvGlow = tvGlow
+    }
 }

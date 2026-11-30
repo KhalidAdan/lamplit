@@ -84,6 +84,11 @@ collection at night shot like a film: soft lamps aimed at the spines with the ca
 deep contact shadows, satin wood, and a picture with a glow on its highlights, fine grain and a vignette. Tapes are
 semi-gloss card or glossy clamshells, their edges worn to the card.
 
+Set `LamplitStyle.bulb` and one bare bulb lights the whole case instead of a lamp under each shelf: hung in front of
+it and above, warm and small, so its shadows are hard and the lower shelves, further from it, a little darker. Each
+`ShelfRow` places it by its own row number. The tape in your hand takes the same bulb's catch light, as if tipped out
+of the shelf's shadow, in place of the archive's glow; a TV's faint blue (`Bulb.tvGlow`) comes from in front.
+
 A tape carries its history, each mark with a cause the app gives it on `ShelfBook`: `wear` (0 to 1) rubs its edges
 through to the card, whitest where a finger hooks it off the shelf, and well-worn adds scuffs, a crease and rounder
 corners; `wrapped` keeps it in the shop's plastic, a milky sheen with creases and a glossy skin; `drawnOn` leaves a
