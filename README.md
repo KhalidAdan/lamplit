@@ -16,6 +16,7 @@ does.
 | `ShelfRow` | One shelf as its own SceneKit scene, for the TV and the iPad. It draws only when something on it moves; a shelf not in use shows a still picture of itself. |
 | `LongShelf` | The phone's: every book on one long shelf, seen by one camera that walks along it. |
 | `BookInHand` | The book you're on, off the shelf: it turns from its spine to its front, and its cover is the one picture the shelves ever fetch. |
+| `TurnedOver` | A tape taken down and turned over in your hands to read the back of its box: brought up close, past its spine, from where it stood in front of the shelf, and given back to the shelf after. |
 | `BookModel`, `Spine.swift`, `Cloth` | A hardback as a binder makes one, its spine's lettering, and a cloth matched to its cover. |
 | `TapeModel` | A video cassette's box: a printed cardboard slipcase, or a fatter plastic clamshell. Its spine is printed, not stamped; `Cloth.printed` is its exact colour. |
 | `Lamplight` | The light: overhead lamps at 3000 K, little fill, after Néstor Almendros. |
@@ -109,7 +110,15 @@ its wear.
 
 In `.archive` the tape in hand glows amber at its edges. `ShelfRow.present(id, cover:)` takes it off the shelf where it
 stands, turned to show its front (the cover you pass), a little larger and over its neighbours; `present(nil, cover: nil)`
-puts it back. `tapeThickness` draws spines a third again thicker than life by default, to read across a room; 1 stands
+puts it back.
+
+`TurnedOver` holds a tape up to be read. Give it a clear `SceneHost` over the whole screen; `ready(it, cover:, back:, to:,
+k:, scale:)` builds the tape away from the main thread while it's in hand, and `turnOver(it, from: row, ...)` takes it
+from the shelf's picture where it stands (`ShelfRow.coverInHand`) and turns it until its back, the picture you pass,
+drawn as wide as the box is deep, fills `to`. It's worn as the front is. `turnBack()` gives it back to the shelf,
+`lower()` takes it away (to the VCR, say), and `drop()` lets it go at once. `TapeModel.backBoard` names the box's back.
+
+`tapeThickness` draws spines a third again thicker than life by default, to read across a room; 1 stands
 them as they really are.
 
 The faces are called from the threads that make shelves: in Swift 6, make them `nonisolated` functions, not closures written

@@ -260,6 +260,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
             p.node.eulerAngles = SCNVector3Zero
             p.node.scale = SCNVector3(1, 1, 1)
             SCNTransaction.commit()
+            p.node.isHidden = false
             if lifted == was { lifted = nil; lift(was) }
         }
         presented = id
@@ -302,6 +303,26 @@ public final class ShelfRow: ObservableObject, Identifiable {
         halo?.opacity = 1
         SCNTransaction.commit()
         playBriefly(view, 0.8)
+    }
+
+    /// Where the tape in your hand shows its cover, in another view's points: for the hand to take it from the shelf's
+    /// picture when it's turned over (`TurnedOver`). Nil with none in hand, or the shelf not drawn live.
+    public func coverInHand(in other: UIView) -> CGRect? {
+        guard let id = presented, let p = pivots[id], let view, let it = items.first(where: { $0.id == id }) else { return nil }
+        let T = it.spine.width, H = it.h, D = p.depth, node = p.node.presentation
+        let corners = [(T, 0, 0), (T, H, 0), (T, 0, -D), (T, H, -D)].map { c in
+            view.projectPoint(node.convertPosition(SCNVector3(Float(c.0), Float(c.1), Float(c.2)), to: nil))
+        }
+        let xs = corners.map { CGFloat($0.x) }, ys = corners.map { CGFloat($0.y) }
+        guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return nil }
+        return view.convert(CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0), to: other)
+    }
+
+    /// The tape in your hand off the shelf's picture while it's held up close (`TurnedOver`), and back in it.
+    public func handOver(_ held: Bool) {
+        guard let id = presented, let p = pivots[id] else { return }
+        p.node.isHidden = held
+        playBriefly(view, 0.1)
     }
 
     /// A rounded frame of warm light that fades softly both ways from its middle.

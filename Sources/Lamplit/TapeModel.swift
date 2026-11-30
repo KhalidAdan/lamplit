@@ -9,6 +9,9 @@ public enum TapeModel {
     /// How deep a tape's box is, as a part of its height: a slipcase is 104 by 188 mm, a clamshell 128 by 205.
     public static func depthRatio(clamshell: Bool) -> CGFloat { clamshell ? 128.0 / 205 : 104.0 / 188 }
 
+    /// The name of the back cover's material, for painting the back of the box on it (`TurnedOver`).
+    public static let backBoard = "back board"
+
     /// `wear` (0 to 1) rounds a card sleeve's corners as handling does; `wrapped` puts it in the shop's plastic: a thin
     /// glossy skin over everything, crinkled, so the lamp catches it in broken lines.
     public static func make(T: CGFloat, H: CGFloat, D: CGFloat, look: BookLook, clamshell: Bool, wear: CGFloat = 0.5, wrapped: Bool = false) -> SCNNode {
@@ -32,6 +35,7 @@ public enum TapeModel {
         front.name = BookModel.frontBoard
         let side = print(look.cloth)
         let back = print(look.cloth.darker(0.82))
+        back.name = backBoard
         // A slipcase is open at its foot, where the cassette's black plastic shows.
         let foot = clamshell ? side : BookModel.material(UIColor(white: 0.06, alpha: 1), rough: 0.35 as NSNumber)
         if wrapped, !clamshell { Self.wrap(foot) }
