@@ -255,7 +255,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
         // The glow waits where the tape is going and comes up as it arrives.
         var halo: SCNNode?
         caught(id, true)
-        if LamplitStyle.current.mood == .archive, LamplitStyle.current.bulb == nil {
+        if LamplitStyle.current.mood == .archive, LamplitStyle.current.bulb == nil, !LamplitStyle.current.catchLight {
             let h = Self.glow(width: D * lift, height: H * lift, k: k)
             h.name = "presented glow"
             h.position = SCNVector3(target.x + Float(D * lift / 2), target.y + Float(H * lift / 2), target.z - Float(1.5 * k))
@@ -306,8 +306,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
         guard id != lifted else { return }
         let was = lifted
         lifted = id
-        if LamplitStyle.current.bulb != nil {
-            // Tipped out of the shelf's shadow, it's in the bulb's light (rule 1: no light without a source).
+        if LamplitStyle.current.bulb != nil || LamplitStyle.current.catchLight {
+            // Tipped out of the shelf's shadow, it's in the light (rule 1: no light without a source).
             caught(was, false); caught(id, true)
         } else if LamplitStyle.current.mood == .archive {
             if let was { pivots[was]?.node.childNode(withName: "glow", recursively: false)?.removeFromParentNode() }
@@ -334,8 +334,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
     }
 }
 
-/// How far the camera looks down on a shelf, in degrees: enough to see the books' tops and the shelf's depth.
-public let shelfTilt: CGFloat = 6
+/// How far the camera looks down on a shelf, in degrees (`LamplitStyle.tilt`).
+public var shelfTilt: CGFloat { LamplitStyle.current.tilt }
 
 /// The labels' lettering on the dark wood.
 public var labelInk: UIColor { LamplitStyle.current.labelInk }

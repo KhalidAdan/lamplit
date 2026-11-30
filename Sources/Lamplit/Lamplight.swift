@@ -57,6 +57,15 @@ public func light(_ scene: SCNScene, shelf: ShelfRig?, centre: SCNVector3, reach
             hang(lamp, over: s.width * (CGFloat(i) + 0.5) / CGFloat(count), s)
             scene.rootNode.addChildNode(lamp)
         }
+        if LamplitStyle.current.catchLight {
+            // One more lamp, further out and wide enough for the whole shelf, falling only on the tape in your hand.
+            let c = spot(intensity: 2_200_000, inner: 50, outer: 100)
+            c.light?.castsShadow = false
+            c.light?.categoryBitMask = catchCategory
+            c.position = SCNVector3(Float(s.width / 2), Float(s.pad + s.shelfH + 100 * s.k), Float(s.front + 420 * s.k))
+            c.look(at: SCNVector3(Float(s.width / 2), Float(s.shelfH * 0.4), Float(s.front)))
+            scene.rootNode.addChildNode(c)
+        }
     } else {
         let lamp = spot(intensity: 1_100_000, inner: 22, outer: 60)
         lamp.position = SCNVector3(-40, 520, 300)
@@ -124,13 +133,13 @@ public func lightRoom(_ scene: SCNScene, centre: SCNVector3, reach: CGFloat) {
     let archive = LamplitStyle.current.mood == .archive
     let bulb = LamplitStyle.current.bulb
     // Under one bulb at night the room gives back little, and what it gives back is the bulb's own warmth.
-    scene.lightingEnvironment.intensity = bulb != nil ? 0.06 : archive ? 0.32 : 0.25
+    scene.lightingEnvironment.intensity = (bulb != nil ? 0.06 : archive ? 0.32 : 0.25) * LamplitStyle.current.roomLight
     // The fill: a whisper of the lamp's own warmth bounced back from the room. In the archive a little more of it, and
     // from a little higher, as the lamps' light comes back off the floor and the ceiling onto the spines' faces.
     let fill = SCNLight()
     fill.type = .directional
-    fill.temperature = bulb.map(\.temperature) ?? (archive ? 3100 : 2700)
-    fill.intensity = bulb != nil ? 40 : archive ? 110 : 70
+    fill.temperature = bulb.map(\.temperature) ?? (archive ? LamplitStyle.current.lampTemperature + 100 : 2700)
+    fill.intensity = (bulb != nil ? 40 : archive ? 110 : 70) * LamplitStyle.current.roomLight
     let node = SCNNode()
     node.light = fill
     node.name = "light"
@@ -196,8 +205,8 @@ public func grade(_ cam: SCNCamera) {
     cam.grainIntensity = 0.06
     cam.grainScale = 1
     cam.grainIsColored = false
-    // Under the bulb, the print's own colour (FilmGrade).
-    if LamplitStyle.current.bulb != nil, LamplitStyle.current.filmGrade { FilmGrade.apply(cam) }
+    // The print's own colour (FilmGrade), where the app asks for it.
+    if LamplitStyle.current.filmGrade { FilmGrade.apply(cam) }
 }
 
 /// Contact shadows: where tapes meet the board and each other. The archive's are deeper.
@@ -211,7 +220,7 @@ func occlude(_ cam: SCNCamera, k: CGFloat) {
 private func spot(intensity: CGFloat, inner: CGFloat, outer: CGFloat) -> SCNNode {
     let l = SCNLight()
     l.type = .spot
-    l.temperature = 3000
+    l.temperature = LamplitStyle.current.lampTemperature
     l.intensity = intensity
     l.spotInnerAngle = inner
     l.spotOuterAngle = outer

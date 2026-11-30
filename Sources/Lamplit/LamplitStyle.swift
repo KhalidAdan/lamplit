@@ -55,8 +55,19 @@ public struct LamplitStyle {
     /// One bare bulb lighting the whole case, instead of a lamp under each shelf: where it hangs, and how warm. Each
     /// shelf takes its light from the same bulb, so the lower ones, further from it, are a little darker.
     public var bulb: Bulb?
-    /// Under the bulb, develop the picture as a print (FilmGrade). Off only to compare against.
-    public var filmGrade = true
+    /// Develop the picture as a print (FilmGrade): whites rolling off warm rather than clipping.
+    public var filmGrade = false
+    /// How far each shelf's camera looks down on it, in degrees: Ribbon's 6 shows the books' tops; 0 looks square at
+    /// each shelf, so stacked shelves don't all show their tops, as no one pair of eyes could see them.
+    public var tilt: CGFloat = 6
+    /// The colour of the shelves' lamps, in kelvin.
+    public var lampTemperature: CGFloat = 3000
+    /// In the archive, the tape you're on tips into a light of its own (the catch light) rather than glowing at its
+    /// edges. Always so under a `bulb`.
+    public var catchLight = false
+    /// How much light the room gives back, as a part of the mood's own: the environment's neutral fill and the warm
+    /// bounce. Less is darker and keeps the lamps' warmth.
+    public var roomLight: CGFloat = 1
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))
