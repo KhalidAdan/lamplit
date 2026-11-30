@@ -378,7 +378,7 @@ public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGF
     let dress = spineDress(it, front: frontArt, k: k, scale: scale, sheets: sheets, copies: copies)
     var box: SCNNode
     if case .tape(let clamshell) = b.form {
-        box = TapeModel.make(T: T, H: it.h, D: d, look: dress.look, clamshell: clamshell)
+        box = TapeModel.make(T: T, H: it.h, D: d, look: dress.look, clamshell: clamshell, wear: CGFloat(b.wear), wrapped: b.wrapped)
     } else {
         box = BookModel.make(T: T, H: it.h, D: d, look: dress.look, paperback: b.paperback)
         // The spine's crown at the shelf's front line, where the flat spine stood.
@@ -400,8 +400,8 @@ public func standingBook(_ it: ShelfItem, k: CGFloat, scale: CGFloat, front: CGF
     pivot.addChildNode(box)
     let node = SCNNode()
     node.addChildNode(pivot)
-    // Your place: the ribbon hangs over the shelf's edge.
-    if b.fraction > 0, !b.finished {
+    // Your place: the ribbon hangs over the shelf's edge. A tape has no ribbon: one you're partway through isn't rewound.
+    if b.fraction > 0, !b.finished, !b.isTape {
         let cx = Float(it.x + it.w / 2)
         let hang = SCNNode(geometry: swallowtail(width: 5 * k, length: 22 * k))
         hang.position = SCNVector3(cx, 0, Float(front + 0.4))

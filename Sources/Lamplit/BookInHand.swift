@@ -159,7 +159,7 @@ public final class BookInHand {
         let look = spineDress(it, front: GraphicsCard.colour(front) ?? front, k: k, scale: s).look
         let model: SCNNode, R: CGFloat
         if case .tape(let clamshell) = b.form {
-            model = TapeModel.make(T: W, H: H, D: D, look: look, clamshell: clamshell)
+            model = TapeModel.make(T: W, H: H, D: D, look: look, clamshell: clamshell, wear: CGFloat(b.wear), wrapped: b.wrapped)
             R = 0
         } else {
             model = BookModel.make(T: W, H: H, D: D, look: look, paperback: b.paperback)
@@ -170,7 +170,7 @@ public final class BookInHand {
         let node = SCNNode()
         node.addChildNode(model)
         // Your place: the ribbon hangs out of the pages, as far through the book as you are, counted from the front
-        // board. A tape has no pages; its place is the ribbon on the shelf.
+        // board. A tape has no pages, and no ribbon.
         if b.fraction > 0, !b.finished, !b.isTape {
             let board = min(max(H * 0.011, 1.0), W * 0.12)
             let ribbon = SCNNode(geometry: swallowtail(width: 5 * k, length: H * 0.16))

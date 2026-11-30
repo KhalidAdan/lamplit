@@ -180,6 +180,12 @@ public struct SpineLayout {
     public let sticker: TapeSticker?
     public let stickerTop: CGFloat
     public let stickerHeight: CGFloat
+    /// A tape's history: how handled it is (`ShelfBook.wear`), whether a child has drawn on it, and the number its marks
+    /// are scattered by, the same on every device.
+    public var wear: Double = 0
+    public var drawnOn = false
+    public var wrapped = false
+    public var seed: UInt32 = 0
 
     /// Fit a spine: the title at the shelf's one size if it fits on one line, then two, then three; smaller only when it
     /// must, and wider before it gets too small. Never cut.
@@ -254,8 +260,9 @@ public struct SpineLayout {
         case nil:
             labelRoom = 0
         }
-        let tick = b.finished ? min(across, 9 * k) : 0
-        let tickMid = band + labelRoom + 4 * k + tick / 2
+        // A tape carries no tick: one that's been watched shows it in its wear.
+        let tick: CGFloat = 0
+        let tickMid = band + labelRoom + 4 * k
         let titleTop = band + labelRoom + 6 * k + (tick > 0 ? tick + 4 * k : 0)
         var titleBottom = foot.isEmpty ? H - 8 * k : footMid - footLength / 2 - 14 * k
         if case .newRelease = b.sticker {
@@ -281,6 +288,7 @@ public struct SpineLayout {
         sticker = b.sticker; self.stickerTop = stickerTop; self.stickerHeight = stickerHeight
         titleFace = face
         scheme = TapeScheme.of(b)
+        wear = b.wear; drawnOn = b.drawnOn && !b.wrapped; wrapped = b.wrapped; seed = stableHash(b.id)
     }
 
     /// A tape's spine, printed in its colour: a darker band at the head with a thin light rule under it, the title, and
@@ -296,7 +304,13 @@ public struct SpineLayout {
         if let author {
             drawSideways(ctx, [author], SpineFace.tapeFoot, authorSize, cx: W / 2, cy: authorMid, colour: ink.foot.ui.withAlphaComponent(0.85))
         }
-        wearEdges(ctx, CGRect(x: 0, y: 0, width: W, height: H), seed: stableHash(lines.joined()), k: k)
+        wearEdges(ctx, CGRect(x: 0, y: 0, width: W, height: H), seed: stableHash(lines.joined()), k: k, amount: wear)
+        if wrapped { drawWrap(ctx, CGRect(x: 0, y: 0, width: W, height: H), seed: seed, k: k) }
+        if drawnOn {
+            // A child draws where there's room first: above the title, or between it and the foot.
+            drawMarks(ctx, CGRect(x: 0, y: 0, width: W, height: H), seed: seed, k: k, spine: true,
+                      clear: [2 * k ... max(2 * k, edge - 2 * k), titleBottom + k ... max(titleBottom + k, H - 3 * k)])
+        }
         switch sticker {
         case .exRental(let number): drawStoreLabel(ctx, number: number, W: W, top: stickerTop, height: stickerHeight, k: k)
         case .newRelease: drawNewRelease(ctx, W: W, top: stickerTop, height: stickerHeight, k: k)
@@ -422,7 +436,11 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     let square = art.map { abs($0.w / $0.h - 1) < 0.15 } ?? false
     if let art, !square || h <= w * 1.1 {
         fill(art.image, CGRect(x: 0, y: 0, width: w, height: h))
-        if b.isTape { wearEdges(ctx, CGRect(x: 0, y: 0, width: w, height: h), seed: stableHash(b.id), k: max(1, w / 110)) }
+        if b.isTape {
+            wearEdges(ctx, CGRect(x: 0, y: 0, width: w, height: h), seed: stableHash(b.id), k: max(1, w / 110), amount: b.wear)
+            if b.drawnOn, !b.wrapped { drawMarks(ctx, CGRect(x: 0, y: 0, width: w, height: h), seed: stableHash(b.id + "front"), k: max(1, w / 110), spine: false) }
+            if b.wrapped { drawWrap(ctx, CGRect(x: 0, y: 0, width: w, height: h), seed: stableHash(b.id + "front"), k: max(1, w / 110)) }
+        }
         if b.isTape, case .exRental = b.sticker { drawRewindSticker(ctx, w, h) }
         return
     }
@@ -445,32 +463,187 @@ public func drawFront(_ ctx: CGContext, _ w: CGFloat, _ h: CGFloat, _ b: ShelfBo
     drawRun(author, SpineFace.label, authorSize, x: w / 2, baseline: h - band * 0.14, colour: p.ink.ui.withAlphaComponent(0.8))
 }
 
-/// A sleeve handled for thirty years: the ink rubbed off along its edges to the card's white beneath, in short broken
-/// runs, heaviest at the corners, and the very edge a shade darker where it's turned.
-func wearEdges(_ ctx: CGContext, _ r: CGRect, seed: UInt32, k: CGFloat) {
+/// A sleeve as handled as `amount` says, from 0, crisp, to 1, watched until it's soft: the ink rubbed off along its edges
+/// to the card's white beneath, in short broken runs, heaviest at the corners and at the middle of its head, where a
+/// finger hooks it off the shelf; the very edge a shade darker where it's turned. Well-worn, scuffs across its face and
+/// a crease near its head.
+func wearEdges(_ ctx: CGContext, _ r: CGRect, seed: UInt32, k: CGFloat, amount: Double = 0.5) {
+    let a = CGFloat(min(max(amount, 0), 1))
     var s = seed | 1
     func next() -> CGFloat { s = s &* 1_664_525 &+ 1_013_904_223; return CGFloat(s >> 8 & 0xffff) / 65535 }
     ctx.saveGState()
-    ctx.setFillColor(UIColor(white: 0, alpha: 0.22).cgColor)
+    ctx.setFillColor(UIColor(white: 0, alpha: 0.22 * min(1, 0.3 + a * 1.4)).cgColor)
     let line = max(0.6, 0.5 * k)
     ctx.fill([CGRect(x: r.minX, y: r.minY, width: line, height: r.height), CGRect(x: r.maxX - line, y: r.minY, width: line, height: r.height),
               CGRect(x: r.minX, y: r.minY, width: r.width, height: line), CGRect(x: r.minX, y: r.maxY - line, width: r.width, height: line)])
+    guard a > 0.03 else { ctx.restoreGState(); return }
+    // The long edges, rubbed in runs.
     let edges: [(CGPoint, CGPoint)] = [(CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX, y: r.maxY)),
                                        (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY))]
-    for (a, b) in edges {
+    for (p0, p1) in edges {
         var t: CGFloat = 0
         while t < 1 {
-            let run = 0.01 + next() * 0.05, gap = 0.02 + next() * 0.09
+            // Rubbed in short runs at first; worn through, the runs grow long and close up into a frayed white edge.
+            let run = (0.01 + next() * 0.05) * (1 + a * 3), gap = (0.02 + next() * 0.09) * (1.6 - a * 1.3)
             // Corners wear most.
             let corner = 1 - min(t, 1 - t) * 2
-            ctx.setFillColor(UIColor(white: 1, alpha: 0.10 + 0.32 * next() * (0.4 + corner)).cgColor)
-            let y0 = a.y + (b.y - a.y) * t, y1 = a.y + (b.y - a.y) * min(1, t + run)
-            let w = max(0.6, (0.5 + next() * 0.9) * k)
-            ctx.fill(CGRect(x: a.x == r.minX ? a.x : a.x - w, y: y0, width: w, height: y1 - y0))
+            let alpha = min(0.8, (0.10 + 0.32 * next() * (0.4 + corner)) * a * 2.4)
+            let y0 = p0.y + (p1.y - p0.y) * t, y1 = p0.y + (p1.y - p0.y) * min(1, t + run)
+            let w = max(0.6, (0.5 + next() * 0.9) * k * (0.5 + a * 1.4))
+            // A soft fringe, then the bare card at the very edge.
+            for (width, strength) in [(w * 2.4, 0.3), (w, 1.0)] {
+                ctx.setFillColor(UIColor(white: 1, alpha: alpha * strength).cgColor)
+                ctx.fill(CGRect(x: p0.x == r.minX ? p0.x : p0.x - width, y: y0, width: width, height: y1 - y0))
+            }
             t += run + gap
         }
     }
+    // The head, where a finger hooks it off the shelf: whitest in its middle.
+    let hook = a * a
+    if hook > 0.05 {
+        var t: CGFloat = 0
+        while t < 1 {
+            let run = 0.03 + next() * 0.08, gap = 0.02 + next() * 0.06
+            let middle = 1 - abs(t - 0.5) * 2
+            ctx.setFillColor(UIColor(white: 1, alpha: 0.75 * hook * (0.3 + 0.7 * middle) * (0.5 + next() * 0.5)).cgColor)
+            let h = max(0.6, (0.8 + next() * 2.2) * k * (0.5 + a))
+            ctx.fill(CGRect(x: r.minX + r.width * t, y: r.minY, width: r.width * min(run, 1 - t), height: h))
+            t += run + gap
+        }
+    }
+    // Scuffs across the face, from sliding past its neighbours.
+    if a > 0.5 {
+        ctx.setLineCap(.round)
+        for _ in 0..<Int((a - 0.5) * 2 * (8 + r.height / max(1, r.width) * 6)) {
+            let x = r.minX + r.width * next(), y = r.minY + r.height * next()
+            let len = (0.15 + next() * 0.5) * min(r.width, r.height) * 0.5
+            ctx.setStrokeColor(UIColor(white: 1, alpha: 0.05 + 0.1 * next()).cgColor)
+            ctx.setLineWidth(max(0.4, 0.35 * k))
+            ctx.move(to: CGPoint(x: x, y: y)); ctx.addLine(to: CGPoint(x: x + len * (next() - 0.5) * 0.6, y: y + len))
+            ctx.strokePath()
+        }
+    }
+    // A crease across it near the head, light where it folds and dark beneath.
+    if a > 0.7 {
+        let y = r.minY + r.height * (0.08 + next() * 0.1), tilt = (next() - 0.5) * r.width * 0.25
+        for (dy, white, alpha) in [(0.0, 1.0, 0.22), (max(0.8, 0.7 * k), 0.0, 0.2)] {
+            ctx.setStrokeColor(UIColor(white: white, alpha: alpha * (a - 0.6) * 2.5).cgColor)
+            ctx.setLineWidth(max(0.5, 0.5 * k))
+            ctx.move(to: CGPoint(x: r.minX, y: y + dy)); ctx.addLine(to: CGPoint(x: r.maxX, y: y + dy + tilt))
+            ctx.strokePath()
+        }
+    }
     ctx.restoreGState()
+}
+
+/// The shop's shrink-wrap, as it reads from across a room: a faint milky veil over the print, a soft band or two where
+/// the plastic catches the lamp, and a few sharp creases, most where it was folded over the ends.
+func drawWrap(_ ctx: CGContext, _ r: CGRect, seed: UInt32, k: CGFloat) {
+    var s = seed | 1
+    func next() -> CGFloat { s = s &* 1_664_525 &+ 1_013_904_223; return CGFloat(s >> 8 & 0xffff) / 65535 }
+    ctx.saveGState()
+    ctx.setFillColor(UIColor(white: 1, alpha: 0.06).cgColor)
+    ctx.fill(r)
+    let space = CGColorSpaceCreateDeviceRGB()
+    for _ in 0..<(1 + Int(next() * 1.99)) {
+        let y = r.minY + r.height * (0.15 + next() * 0.7), reach = r.height * (0.05 + next() * 0.07)
+        let tilt = r.width * (0.4 + next() * 0.6)
+        let colours = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0.16 + next() * 0.1).cgColor, UIColor(white: 1, alpha: 0).cgColor]
+        let g = CGGradient(colorsSpace: space, colors: colours as CFArray, locations: [0, 0.5, 1])!
+        ctx.drawLinearGradient(g, start: CGPoint(x: r.minX, y: y - reach), end: CGPoint(x: r.minX + tilt * 0.3, y: y + reach),
+                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    }
+    ctx.setLineCap(.round); ctx.setLineJoin(.round)
+    for i in 0..<(4 + Int(next() * 4)) {
+        // Folds gather at the head and the foot.
+        let end = i % 3 == 2 ? next() : (i % 2 == 0 ? next() * 0.12 : 1 - next() * 0.12)
+        var p = CGPoint(x: r.minX + r.width * next(), y: r.minY + r.height * end)
+        ctx.setStrokeColor(UIColor(white: 1, alpha: 0.28 + next() * 0.22).cgColor)
+        ctx.setLineWidth(max(0.5, 0.45 * k))
+        ctx.move(to: p)
+        for _ in 0..<2 {
+            p = CGPoint(x: p.x + (next() - 0.5) * r.width * 0.5, y: p.y + (next() - 0.5) * min(r.height * 0.08, r.width * 0.8))
+            ctx.addLine(to: p)
+        }
+        ctx.strokePath()
+    }
+    ctx.restoreGState()
+}
+
+/// What a child leaves on the family's tapes with school markers: hearts, some coloured in with the streaks a felt
+/// tip leaves, and bows, in one or two bright inks, a little wobbly. On a spine they keep to its width and go first where
+/// there's room (`clear`, ranges from the top); on a cover they're scattered across it.
+func drawMarks(_ ctx: CGContext, _ r: CGRect, seed: UInt32, k: CGFloat, spine: Bool, clear: [ClosedRange<CGFloat>] = []) {
+    var s = seed | 1
+    func next() -> CGFloat { s = s &* 1_664_525 &+ 1_013_904_223; return CGFloat(s >> 8 & 0xffff) / 65535 }
+    let inks = [RGB(0xff4fa3), RGB(0xa64dff), RGB(0xff2e4d), RGB(0x16b9b1), RGB(0xffa81a)]
+    let first = inks[Int(next() * 4.99)], second = inks[Int(next() * 4.99)]
+    let count = spine ? 2 + Int(next() * 1.99) : 4 + Int(next() * 3.99)
+    for i in 0..<count {
+        var size: CGFloat, cx: CGFloat, cy: CGFloat
+        if spine {
+            size = r.width * (0.78 + next() * 0.2)
+            cx = r.midX + (next() - 0.5) * r.width * 0.12
+            let room = clear.filter { $0.upperBound - $0.lowerBound >= size * 0.8 }
+            if i == 0, let place = room.isEmpty ? nil : room[Int(next() * CGFloat(room.count) * 0.999)] {
+                size = min(size, place.upperBound - place.lowerBound)
+                cy = place.lowerBound + (place.upperBound - place.lowerBound) * (0.3 + next() * 0.4)
+            } else {
+                cy = r.minY + r.height * (0.15 + next() * 0.7)
+            }
+        } else {
+            size = min(r.width, r.height) * (0.12 + next() * 0.14)
+            cx = r.minX + r.width * (0.1 + next() * 0.8)
+            cy = r.minY + r.height * (0.08 + next() * 0.84)
+        }
+        let ink = (next() < 0.65 ? first : second).ui
+        let wobble = { (v: CGFloat) -> CGFloat in v + (next() - 0.5) * size * 0.06 }
+        ctx.saveGState()
+        ctx.translateBy(x: cx, y: cy)
+        ctx.rotate(by: (next() - 0.5) * 0.7)
+        let pen = max(1, size * 0.1)
+        ctx.setLineCap(.round); ctx.setLineJoin(.round)
+        if next() < 0.68 {
+            let p = CGMutablePath(), u = size
+            p.move(to: CGPoint(x: 0, y: wobble(0.42 * u)))
+            p.addCurve(to: CGPoint(x: wobble(-0.5 * u), y: wobble(-0.08 * u)), control1: CGPoint(x: -0.12 * u, y: 0.28 * u), control2: CGPoint(x: -0.5 * u, y: 0.15 * u))
+            p.addCurve(to: CGPoint(x: wobble(0), y: wobble(-0.2 * u)), control1: CGPoint(x: -0.5 * u, y: -0.45 * u), control2: CGPoint(x: -0.05 * u, y: -0.45 * u))
+            p.addCurve(to: CGPoint(x: wobble(0.5 * u), y: wobble(-0.08 * u)), control1: CGPoint(x: 0.05 * u, y: -0.45 * u), control2: CGPoint(x: 0.5 * u, y: -0.45 * u))
+            p.addCurve(to: CGPoint(x: 0, y: 0.42 * u), control1: CGPoint(x: 0.5 * u, y: 0.15 * u), control2: CGPoint(x: 0.12 * u, y: 0.28 * u))
+            if next() < 0.5 {
+                // Coloured in, back and forth: streaky where the strokes overlap.
+                ctx.saveGState()
+                ctx.addPath(p); ctx.clip()
+                ctx.setStrokeColor(ink.withAlphaComponent(0.5).cgColor)
+                ctx.setLineWidth(pen * 1.3)
+                var x = -0.6 * u, down = true
+                while x < 0.6 * u {
+                    ctx.move(to: CGPoint(x: x, y: down ? -0.5 * u : 0.5 * u))
+                    ctx.addLine(to: CGPoint(x: x + pen * 1.1, y: down ? 0.5 * u : -0.5 * u))
+                    ctx.strokePath()
+                    x += pen * 1.1; down.toggle()
+                }
+                ctx.restoreGState()
+            }
+            ctx.addPath(p)
+        } else {
+            let u = size
+            let p = CGMutablePath()
+            for side: CGFloat in [-1, 1] {
+                p.move(to: .zero)
+                p.addCurve(to: CGPoint(x: wobble(side * 0.5 * u), y: wobble(-0.2 * u)), control1: CGPoint(x: side * 0.15 * u, y: -0.32 * u), control2: CGPoint(x: side * 0.42 * u, y: -0.4 * u))
+                p.addCurve(to: .zero, control1: CGPoint(x: side * 0.58 * u, y: 0.05 * u), control2: CGPoint(x: side * 0.22 * u, y: 0.16 * u))
+                p.move(to: CGPoint(x: side * 0.04 * u, y: 0.05 * u))
+                p.addLine(to: CGPoint(x: wobble(side * 0.24 * u), y: wobble(0.46 * u)))
+            }
+            p.addEllipse(in: CGRect(x: -0.08 * u, y: -0.08 * u, width: 0.16 * u, height: 0.16 * u))
+            ctx.addPath(p)
+        }
+        ctx.setStrokeColor(ink.withAlphaComponent(0.9).cgColor)
+        ctx.setLineWidth(pen)
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
 }
 
 /// The rental store's round sticker, on the cover's lower corner: yellow, ringed in red, asking you to be kind.

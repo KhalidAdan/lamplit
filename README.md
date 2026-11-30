@@ -84,6 +84,12 @@ collection at night shot like a film: soft lamps aimed at the spines with the ca
 deep contact shadows, satin wood, and a picture with a glow on its highlights, fine grain and a vignette. Tapes are
 semi-gloss card or glossy clamshells, their edges worn to the card.
 
+A tape carries its history, each mark with a cause the app gives it on `ShelfBook`: `wear` (0 to 1) rubs its edges
+through to the card, whitest where a finger hooks it off the shelf, and well-worn adds scuffs, a crease and rounder
+corners; `wrapped` keeps it in the shop's plastic, a milky sheen with creases and a glossy skin; `drawnOn` leaves a
+child's marker hearts and bows on its spine and cover. A tape has no ribbon and no tick: what's been watched shows in
+its wear.
+
 In `.archive` the tape in hand glows amber at its edges. `ShelfRow.present(id, cover:)` takes it off the shelf where it
 stands, turned to show its front (the cover you pass), a little larger and over its neighbours; `present(nil, cover: nil)`
 puts it back. `tapeThickness` draws spines a third again thicker than life by default, to read across a room; 1 stands

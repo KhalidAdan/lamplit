@@ -43,15 +43,24 @@ public struct ShelfBook: Hashable {
     public let section: String?
     /// A tape's sticker, if it has one.
     public let sticker: TapeSticker?
+    /// How handled a tape is, from 0, crisp as it came out of its wrap, to 1, watched until it's soft: its edges rubbed
+    /// through to the card, its corners rounded, scuffs across its face and a crease where it's been pulled from the shelf.
+    public let wear: Double
+    /// Still in the shop's plastic wrap: new, and not yet played.
+    public let wrapped: Bool
+    /// Drawn on by a child in school markers: hearts and bows across its spine and cover.
+    public let drawnOn: Bool
 
     public init(
         id: String, title: String, author: String, words: Double, coverHash: String?, added: Date?,
         fraction: Double, finished: Bool, source: AnyHashable, form: ShelfForm = .book,
-        faceOut: Bool = false, section: String? = nil, sticker: TapeSticker? = nil
+        faceOut: Bool = false, section: String? = nil, sticker: TapeSticker? = nil,
+        wear: Double = 0.5, wrapped: Bool = false, drawnOn: Bool = false
     ) {
         self.id = id; self.title = title; self.author = author; self.words = words; self.coverHash = coverHash
         self.added = added; self.fraction = fraction; self.finished = finished; self.source = source; self.form = form
         self.faceOut = faceOut; self.section = section; self.sticker = sticker
+        self.wear = min(max(wear, 0), 1); self.wrapped = wrapped; self.drawnOn = drawnOn
     }
 
     public var isTape: Bool { if case .tape = form { return true } else { return false } }
@@ -59,7 +68,8 @@ public struct ShelfBook: Hashable {
     /// The same book, spine-out.
     var spineOut: ShelfBook {
         ShelfBook(id: id, title: title, author: author, words: words, coverHash: coverHash, added: added, fraction: fraction,
-                  finished: finished, source: source, form: form, faceOut: false, section: section, sticker: sticker)
+                  finished: finished, source: source, form: form, faceOut: false, section: section, sticker: sticker,
+                  wear: wear, wrapped: wrapped, drawnOn: drawnOn)
     }
 
     /// Whole days since it came, counted from now.
