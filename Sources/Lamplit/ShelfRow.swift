@@ -248,7 +248,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
 
     /// Take a tape down where it stands and turn it to face you: it slides forward off the shelf and turns a quarter,
     /// its cover (the app's picture, `cover`) on its front, centred on its place and standing before its neighbours,
-    /// glowing in the archive. Nil puts it back, tipped out again if it's still the one you're on.
+    /// glowing in the archive. A face-out tape only comes forward (`cover` is already on it). Nil puts it back, tipped
+    /// out again if it's still the one you're on.
     public func present(_ id: String?, cover: CGImage?) {
         guard id != presented else { return }
         if let was = presented, let p = pivots[was] {
@@ -264,9 +265,13 @@ public final class ShelfRow: ObservableObject, Identifiable {
             if lifted == was { lifted = nil; lift(was) }
         }
         presented = id
-        guard let id, let p = pivots[id], let it = items.first(where: { $0.id == id }), !it.book.faceOut else {
+        guard let id, let p = pivots[id], let it = items.first(where: { $0.id == id }) else {
             focus(on: nil)
             playBriefly(view, 0.5)
+            return
+        }
+        if it.book.faceOut {
+            takeDownFacing(it, p.node, base: p.base)
             return
         }
         let T = it.spine.width, H = it.h, D = p.depth
@@ -310,7 +315,10 @@ public final class ShelfRow: ObservableObject, Identifiable {
     public func coverInHand(in other: UIView) -> CGRect? {
         guard let id = presented, let p = pivots[id], let view, let it = items.first(where: { $0.id == id }) else { return nil }
         let T = it.spine.width, H = it.h, D = p.depth, node = p.node.presentation
-        let corners = [(T, 0, 0), (T, H, 0), (T, 0, -D), (T, H, -D)].map { c in
+        // Spine-out, its cover runs back from the spine at x = T; face-out, it's across the shelf's front, at z = 0.
+        let face: [(CGFloat, CGFloat, CGFloat)] = it.book.faceOut ? [(0, 0, 0), (it.w, 0, 0), (0, H, 0), (it.w, H, 0)]
+            : [(T, 0, 0), (T, H, 0), (T, 0, -D), (T, H, -D)]
+        let corners = face.map { c in
             view.projectPoint(node.convertPosition(SCNVector3(Float(c.0), Float(c.1), Float(c.2)), to: nil))
         }
         let xs = corners.map { CGFloat($0.x) }, ys = corners.map { CGFloat($0.y) }
@@ -323,6 +331,24 @@ public final class ShelfRow: ObservableObject, Identifiable {
         guard let id = presented, let p = pivots[id] else { return }
         p.node.isHidden = held
         playBriefly(view, 0.1)
+    }
+
+    /// A face-out tape taken down: it already faces you, so it only comes off its place toward you, a touch larger, its
+    /// cover already on it.
+    private func takeDownFacing(_ it: ShelfItem, _ node: SCNNode, base: SCNVector3) {
+        let lift: CGFloat = 1.1
+        let target = SCNVector3(Float(it.x - it.w * (lift - 1) / 2), base.y + Float(4 * k), Float(26 * k))
+        node.childNode(withName: "glow", recursively: false)?.removeFromParentNode()
+        focus(on: SCNVector3(target.x + Float(it.w * lift / 2), target.y + Float(it.h * lift / 2), target.z))
+        caught(it.id, true)
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.42
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        node.position = target
+        node.eulerAngles = SCNVector3Zero
+        node.scale = SCNVector3(Float(lift), Float(lift), Float(lift))
+        SCNTransaction.commit()
+        playBriefly(view, 0.8)
     }
 
     /// A rounded frame of warm light that fades softly both ways from its middle.

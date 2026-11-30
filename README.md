@@ -109,8 +109,8 @@ child's marker hearts and bows on its spine and cover. A tape has no ribbon and 
 its wear.
 
 In `.archive` the tape in hand glows amber at its edges. `ShelfRow.present(id, cover:)` takes it off the shelf where it
-stands, turned to show its front (the cover you pass), a little larger and over its neighbours; `present(nil, cover: nil)`
-puts it back.
+stands, turned to show its front (the cover you pass), a little larger and over its neighbours; a face-out tape, already
+facing you, only comes forward. `present(nil, cover: nil)` puts it back.
 
 `TurnedOver` holds a tape up to be read. Give it a clear `SceneHost` over the whole screen; `ready(it, cover:, back:, to:,
 k:, scale:)` builds the tape away from the main thread while it's in hand, and `turnOver(it, from: row, ...)` takes it
