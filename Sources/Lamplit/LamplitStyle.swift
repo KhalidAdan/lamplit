@@ -55,6 +55,8 @@ public struct LamplitStyle {
     /// One bare bulb lighting the whole case, instead of a lamp under each shelf: where it hangs, and how warm. Each
     /// shelf takes its light from the same bulb, so the lower ones, further from it, are a little darker.
     public var bulb: Bulb?
+    /// Under the bulb, develop the picture as a print (FilmGrade). Off only to compare against.
+    public var filmGrade = true
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))

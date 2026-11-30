@@ -196,6 +196,8 @@ public func grade(_ cam: SCNCamera) {
     cam.grainIntensity = 0.06
     cam.grainScale = 1
     cam.grainIsColored = false
+    // Under the bulb, the print's own colour (FilmGrade).
+    if LamplitStyle.current.bulb != nil, LamplitStyle.current.filmGrade { FilmGrade.apply(cam) }
 }
 
 /// Contact shadows: where tapes meet the board and each other. The archive's are deeper.
