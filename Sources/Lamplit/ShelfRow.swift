@@ -138,6 +138,34 @@ public final class ShelfRow: ObservableObject, Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.flat = [:] }
     }
 
+    /// The lens finding the tape in your hand, or letting it go (`LamplitStyle.focusInHand`): focus pulled to it over
+    /// a moment, the shelf behind softening, then back to sharp all through when it's put back.
+    private func focus(on point: SCNVector3?) {
+        guard LamplitStyle.current.focusInHand, let cam = camera.camera else { return }
+        if point != nil, !cam.wantsDepthOfField {
+            // The scene is in points, far larger than a real room: so is the lens, or nothing would soften.
+            cam.sensorHeight = 2_400
+            cam.fieldOfView = 14
+            cam.focalBlurSampleCount = 25
+            cam.fStop = 64
+            cam.wantsDepthOfField = true
+        }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = point == nil ? 0.35 : 0.6
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
+        if let point {
+            let c = camera.position
+            cam.focusDistance = CGFloat(sqrt(pow(point.x - c.x, 2) + pow(point.y - c.y, 2) + pow(point.z - c.z, 2)))
+            cam.fStop = LamplitStyle.current.handAperture
+        } else {
+            cam.fStop = 64
+            SCNTransaction.completionBlock = { [weak self] in
+                DispatchQueue.main.async { if self?.presented == nil { self?.camera.camera?.wantsDepthOfField = false } }
+            }
+        }
+        SCNTransaction.commit()
+    }
+
     /// Whether a tape takes the bulb's catch light (`catchCategory`): it does while it's in your hand.
     private func caught(_ id: String?, _ on: Bool) {
         guard let id, let p = pivots[id] else { return }
@@ -236,6 +264,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
         }
         presented = id
         guard let id, let p = pivots[id], let it = items.first(where: { $0.id == id }), !it.book.faceOut else {
+            focus(on: nil)
             playBriefly(view, 0.5)
             return
         }
@@ -252,6 +281,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
         // Brought toward you, and a touch larger, as a tape held up reads against the ones still on the shelf.
         let lift: CGFloat = 1.1
         let target = SCNVector3(Float(it.x + T / 2 - D * lift / 2), p.base.y + Float(4 * k), Float(26 * k))
+        focus(on: SCNVector3(target.x + Float(D * lift / 2), target.y + Float(H * lift / 2), target.z))
         // The glow waits where the tape is going and comes up as it arrives.
         var halo: SCNNode?
         caught(id, true)

@@ -68,6 +68,10 @@ public struct LamplitStyle {
     /// How much light the room gives back, as a part of the mood's own: the environment's neutral fill and the warm
     /// bounce. Less is darker and keeps the lamps' warmth.
     public var roomLight: CGFloat = 1
+    /// When a tape is taken down (`ShelfRow.present`), the lens finds it: the tape in your hand sharp, the shelf it came
+    /// from softening behind it, at `handAperture` (an f-stop; smaller is softer).
+    public var focusInHand = false
+    public var handAperture: CGFloat = 1.2
 
     /// Dark walnut, as Ribbon's study has it.
     public static let walnut = (back: RGB(0x1f1610), board: RGB(0x3b2a1c))

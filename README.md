@@ -97,6 +97,10 @@ looks square at each shelf, so a stack of shelves doesn't show the top of every 
 `lampTemperature` sets the lamps' colour, `roomLight` how much the room gives back, `catchLight` has the tape in your
 hand tip into a light of its own instead of glowing, and `filmGrade` develops the picture as a print.
 
+With `focusInHand`, a tape taken down (`present`) is what the lens finds: focus pulled to it over a moment, the shelf
+it came from softening behind it at `handAperture`, then sharp again when it's put back. The blur is drawn only while
+the tape is in hand, and only as the view redraws.
+
 A tape carries its history, each mark with a cause the app gives it on `ShelfBook`: `wear` (0 to 1) rubs its edges
 through to the card, whitest where a finger hooks it off the shelf, and well-worn adds scuffs, a crease and rounder
 corners; `wrapped` keeps it in the shop's plastic, a milky sheen with creases and a glossy skin; `drawnOn` leaves a
