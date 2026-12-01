@@ -23,6 +23,8 @@ public final class ShelfRow: ObservableObject, Identifiable {
     private var lifted: String?
     /// The tape taken down and turned to face you (`present`).
     private var presented: String?
+    /// Tapes away from their places (`setAway`): the places stand empty.
+    private var away: Set<String> = []
     public weak var view: SCNView?
     /// Each book's spine drawn flat, for the shelf before its 3D picture is ready, and let go once it is.
     public private(set) var flat: [String: UIImage] = [:]
@@ -261,7 +263,7 @@ public final class ShelfRow: ObservableObject, Identifiable {
             p.node.eulerAngles = SCNVector3Zero
             p.node.scale = SCNVector3(1, 1, 1)
             SCNTransaction.commit()
-            p.node.isHidden = false
+            p.node.isHidden = away.contains(was)
             if lifted == was { lifted = nil; lift(was) }
         }
         presented = id
@@ -329,9 +331,22 @@ public final class ShelfRow: ObservableObject, Identifiable {
     /// The tape in your hand off the shelf's picture while it's held up close (`TurnedOver`), and back in it.
     public func handOver(_ held: Bool) {
         guard let id = presented, let p = pivots[id] else { return }
-        p.node.isHidden = held
+        p.node.isHidden = held || away.contains(id)
         playBriefly(view, 0.1)
     }
+
+    /// A tape away from its place (in the VCR, say), or back in it: while it's away its place on the shelf stands
+    /// empty, the gap the width of its spine. The shelf's still picture is taken again to show it.
+    public func setAway(_ id: String, _ isAway: Bool) {
+        guard let p = pivots[id], away.contains(id) != isAway else { return }
+        if isAway { away.insert(id) } else { away.remove(id) }
+        if presented != id { p.node.isHidden = isAway }
+        still = nil
+        if active { playBriefly(view, 0.1) } else { live = true }
+    }
+
+    /// Whether a tape's away from its place.
+    public func isAway(_ id: String) -> Bool { away.contains(id) }
 
     /// A face-out tape taken down: it already faces you, so it only comes off its place toward you, a touch larger, its
     /// cover already on it.
